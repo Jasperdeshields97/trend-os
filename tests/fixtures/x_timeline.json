@@ -1,0 +1,130 @@
+{
+ "code": 200,
+ "results": [
+  {
+   "url": "https://x.com/hubermanlab/status/2120590681278488910",
+   "id": "2120590681278488910",
+   "text": "“Better living through pharmacology still requires better living.” (Original quote: Not me, but yes a MD friend in SF Ba",
+   "likes": 67,
+   "replies": 16,
+   "reposts": 1,
+   "quotes": 0,
+   "views": 18037,
+   "bookmarks": 8,
+   "created_at": "Wed Nov 11 18:53:11 +0000 2026",
+   "created_timestamp": 1794423191,
+   "type": "status",
+   "lang": "en",
+   "reposted_by": null,
+   "author": {
+    "screen_name": "hubermanlab",
+    "id": "4416456732",
+    "followers": 1905648,
+    "name": "Andrew D. Huberman, Ph.D.",
+    "type": "profile"
+   }
+  },
+  {
+   "url": "https://x.com/hubermanlab/status/2120580418433163405",
+   "id": "2120580418433163405",
+   "text": "All addictions are about addiction to control. Think about that one… it’s adaptive to strive to control and limit uncert",
+   "likes": 263,
+   "replies": 20,
+   "reposts": 33,
+   "quotes": 4,
+   "views": 28427,
+   "bookmarks": 135,
+   "created_at": "Wed Nov 11 18:12:24 +0000 2026",
+   "created_timestamp": 1794420744,
+   "type": "status",
+   "lang": "en",
+   "reposted_by": null,
+   "author": {
+    "screen_name": "hubermanlab",
+    "id": "4416456732",
+    "followers": 1905648,
+    "name": "Andrew D. Huberman, Ph.D.",
+    "type": "profile"
+   }
+  },
+  {
+   "url": "https://x.com/Sachin_TWCN/status/2120570400614842730",
+   "id": "2120570400614842730",
+   "text": "2/10 \n\nProtocols: An Operating Manual for the Human Body\n\nAuthor: Andrew Huberman (@hubermanlab)\n\nA deep dive into neuro",
+   "likes": 15,
+   "replies": 1,
+   "reposts": 4,
+   "quotes": 0,
+   "views": 11569,
+   "bookmarks": 10,
+   "created_at": "Wed Nov 11 17:32:36 +0000 2026",
+   "created_timestamp": 1794418356,
+   "type": "status",
+   "lang": "en",
+   "reposted_by": {
+    "screen_name": "hubermanlab",
+    "id": "4416456732"
+   },
+   "author": {
+    "screen_name": "Sachin_TWCN",
+    "id": "2158875553",
+    "followers": 2355,
+    "name": "Sachin Chauhan",
+    "type": "profile"
+   }
+  },
+  {
+   "url": "https://x.com/GabeCaribe/status/2120125409484296254",
+   "id": "2120125409484296254",
+   "text": "“You’re not addicted to a substance, you’re addicted to control and the substance puts you in a small enough place where",
+   "likes": 32,
+   "replies": 0,
+   "reposts": 4,
+   "quotes": 1,
+   "views": 10084,
+   "bookmarks": 12,
+   "created_at": "Tue Nov 10 12:04:22 +0000 2026",
+   "created_timestamp": 1794312262,
+   "type": "status",
+   "lang": "en",
+   "reposted_by": {
+    "screen_name": "hubermanlab",
+    "id": "4416456732"
+   },
+   "author": {
+    "screen_name": "GabeCaribe",
+    "id": "1994119645117251584",
+    "followers": 7,
+    "name": "Gabriel Caribé",
+    "type": "profile"
+   }
+  },
+  {
+   "url": "https://x.com/hubermanlab/status/2120579195218837559",
+   "id": "2120579195218837559",
+   "text": "Thank you @traestephens ! Looking forward to the discussion next week!",
+   "likes": 22,
+   "replies": 0,
+   "reposts": 2,
+   "quotes": 0,
+   "views": 15415,
+   "bookmarks": 0,
+   "created_at": "Wed Nov 11 18:07:33 +0000 2026",
+   "created_timestamp": 1794420453,
+   "type": "status",
+   "lang": "en",
+   "reposted_by": null,
+   "author": {
+    "screen_name": "hubermanlab",
+    "id": "4416456732",
+    "followers": 1905648,
+    "name": "Andrew D. Huberman, Ph.D.",
+    "type": "profile"
+   }
+  }
+ ],
+ "cursor": {
+  "top": null,
+  "bottom": null
+ }
+}

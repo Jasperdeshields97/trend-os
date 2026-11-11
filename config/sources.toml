@@ -48,10 +48,14 @@ daily_cap = 200
 [hosts."www.youtube.com"]
 gap_s = 5
 daily_cap = 200
-# X answered 429 after a few calls a few minutes apart, so this host is paced far slower than the rest.
+# X answered 429 after a few calls a few minutes apart. Not in the daily run since 2026-11-11; the rule stays so the adapter can be tried by hand.
 [hosts."syndication.twitter.com"]
 gap_s = 300
 daily_cap = 6
+# FxTwitter's timeline API: 150 s apart read every time from the box, 10 s apart answered 404. Each X account costs 150 s of the run.
+[hosts."fxtwitter:timeline"]
+gap_s = 150
+daily_cap = 12
 [hosts."trends.google.com"]
 gap_s = 60
 daily_cap = 20
@@ -72,7 +76,7 @@ browser_threads = ["zuck", "mosseri"]
 instagram_embed = ["DboBZGQuVpg"]
 browser_instagram_profile = []
 reddit_rss = ["Fitness", "bodybuilding", "naturalbodybuilding", "Supplements", "NewTubers"]
-x_syndication = ["hubermanlab"]
+x_timeline = ["hubermanlab"]
 tiktok_creators = ["tiktok", "sam_sulek", "gregdoucette", "bitterbuilds", "kevinhortn"]
 youtube_shorts = ["NickBareFitness", "mattdavella", "aliabdaal", "AdamaLorna", "GregDoucette"]
 youtube_search = ["gym vlog", "best creatine", "how to build muscle", "is hyrox worth it"]

@@ -100,15 +100,87 @@ class LimiterTests(unittest.TestCase):
             again.acquire("h")
         self.assertIs(ctx.exception.state, State.BLOCKED)
 
-    def test_two_blocked_days_park(self):
+    def refused(self, limiter) -> str:
+        with self.assertRaises(SourceError) as ctx:
+            limiter.acquire("h")
+        return ctx.exception.detail
+
+    def test_one_block_allows_a_try_the_next_day(self):
+        limiter = self.make(cap=99)
+        limiter.stop("h", State.BLOCKED)
+        self.assertIn("stopped for today", self.refused(limiter))
+        self.clock.t += 86400
+        limiter.acquire("h")
+        self.assertEqual(limiter.parked(), {})
+
+    def test_repeated_blocks_wait_longer_each_time_then_park(self):
+        """Blocked tries wait 1, 2, 4 then 7 days. A fifth block in a row parks the host for a person."""
+        limiter = self.make(cap=99)
+        limiter.stop("h", State.RATE_LIMITED)
+        for wait in (2, 4, 7):
+            self.clock.t += 86400  # the stop itself lasted this day
+            limiter.stop("h", State.RATE_LIMITED)  # the allowed try was refused by the site again
+            for _ in range(wait - 1):
+                self.clock.t += 86400
+                detail = self.refused(limiter)
+                self.assertIn("backing off until", detail)
+            self.assertEqual(limiter.parked(), {})
+        self.clock.t += 86400
+        limiter.acquire("h")  # the try after the 7-day wait is allowed
+        limiter.stop("h", State.RATE_LIMITED)
+        self.assertIn("h", limiter.parked())
+        self.clock.t += 86400 * 30
+        self.assertIn("parked", self.refused(limiter))
+        limiter.unpark("h")
+        limiter.acquire("h")
+
+    def test_backoff_keeps_the_state_that_caused_it(self):
+        limiter = self.make(cap=99)
+        limiter.stop("h", State.RATE_LIMITED)
+        self.clock.t += 86400
+        limiter.stop("h", State.RATE_LIMITED)
+        self.clock.t += 86400
+        with self.assertRaises(SourceError) as ctx:
+            limiter.acquire("h")
+        self.assertIs(ctx.exception.state, State.RATE_LIMITED)
+
+    def test_a_clean_day_resets_the_backoff(self):
         limiter = self.make(cap=99)
         limiter.stop("h", State.BLOCKED)
         self.clock.t += 86400
         limiter.stop("h", State.BLOCKED)
+        self.clock.t += 86400 * 2
+        limiter.acquire("h")  # the retry day reads cleanly
+        self.clock.t += 86400
+        limiter.stop("h", State.BLOCKED)  # a new block later starts again at one day
+        self.clock.t += 86400
+        limiter.acquire("h")
+
+    def test_a_stop_written_before_backoff_existed_counts(self):
+        """The box holds day files from the old code: stopped yesterday with no backoff file."""
+        limiter = self.make(cap=99)
+        limiter.stop("h", State.BLOCKED)
+        (self.dir / "backoff.json").unlink()
+        self.clock.t += 86400
+        limiter.stop("h", State.BLOCKED)
+        self.clock.t += 86400
+        self.assertIn("backing off until", self.refused(limiter))
+
+    def test_damaged_backoff_entry_refuses_and_the_next_block_parks(self):
+        limiter = self.make(cap=99)
+        limiter.stop("h", State.BLOCKED)
+        (self.dir / "backoff.json").write_text('{"h": {"until": 5}}', encoding="utf-8")
+        self.clock.t += 86400
+        self.assertIn("damaged backoff entry", self.refused(limiter))
+        limiter.stop("h", State.BLOCKED)
         self.assertIn("h", limiter.parked())
-        self.clock.t += 86400 * 3
-        with self.assertRaises(SourceError):
-            limiter.acquire("h")
+
+    def test_unpark_clears_a_backoff(self):
+        limiter = self.make(cap=99)
+        limiter.stop("h", State.BLOCKED)
+        self.clock.t += 86400
+        limiter.stop("h", State.BLOCKED)
+        self.clock.t += 86400
         limiter.unpark("h")
         limiter.acquire("h")
 

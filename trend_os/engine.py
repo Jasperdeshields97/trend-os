@@ -17,14 +17,14 @@ from .sources.base import Context, Source
 from .sources.browser_pages import BrowserThreads
 from .sources.feeds import AppleCharts, GoogleTrends, RedditRss
 from .sources.instagram_embed import BrowserInstagramProfile, InstagramEmbed
-from .sources.pages import InstagramAudio, TikTokDiscoverUS, XSyndication
+from .sources.pages import InstagramAudio, TikTokDiscoverUS, XTimeline
 from .sources.publishing import LinkedInPages, SubstackArchive
 from .sources.threads import ThreadsProfiles, ThreadsTags
 from .sources.video import TikTokCreators, YouTubeSearch, YouTubeShorts
 from .states import SourceError, State
 from .store import Store
 
-SOURCE_CLASSES = (GoogleTrends, AppleCharts, RedditRss, TikTokDiscoverUS, XSyndication, InstagramAudio, TikTokCreators,
+SOURCE_CLASSES = (GoogleTrends, AppleCharts, RedditRss, TikTokDiscoverUS, XTimeline, InstagramAudio, TikTokCreators,
                   YouTubeShorts, YouTubeSearch, SubstackArchive, LinkedInPages, ThreadsTags, ThreadsProfiles, BrowserThreads,
                   InstagramEmbed, BrowserInstagramProfile)
 STOP_STATES = (State.BLOCKED, State.RATE_LIMITED, State.UNREACHABLE)

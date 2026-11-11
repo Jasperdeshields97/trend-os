@@ -1,9 +1,10 @@
-"""Public pages and endpoints: TikTok discover, X embed timelines, Instagram audio use counts."""
+"""Public pages and endpoints: TikTok discover, X timelines, Instagram audio use counts."""
 from __future__ import annotations
 
 import datetime as dt
 import json
 import re
+from urllib.parse import urlparse
 
 from ..records import Record
 from ..states import SourceError, State
@@ -90,7 +91,10 @@ class TikTokDiscoverUS(TikTokDiscover):
 
 
 class XSyndication(Source):
-    """Named accounts through the public embed timeline. No search, no login."""
+    """Named accounts through the public embed timeline. No search, no login.
+
+    Not in the daily run since 2026-11-11: X gave the box about one call where a run needs three. XTimeline replaced it.
+    """
 
     name, platform, host = "x_syndication", "x", "syndication.twitter.com"
     good_target, bad_target = "nasa", "this_user_not_real_zz91"
@@ -124,6 +128,52 @@ class XSyndication(Source):
         return self.record(ctx, url=f"https://x.com{tweet['permalink']}", creator=handle, item_id=tweet["id_str"],
                            kind="post", text=tweet.get("full_text") or tweet.get("text") or "", metrics=metrics,
                            attrs={"created_at": tweet.get("created_at", "")})
+
+
+class XTimeline(Source):
+    """Named accounts through FxTwitter's public timeline API. No login, no token, no search.
+
+    Tested from the box on 2026-11-11: calls 150 s apart read 18 to 20 posts each, and an unknown account answered 404.
+    Calls 10 s apart answered 404 with no results, the same as an unknown account, so this host keeps a long gap of its
+    own, apart from the single-post reads on api.fxtwitter.com. FxTwitter is a free third-party service and can go away.
+    """
+
+    name, platform, host = "x_timeline", "x", "fxtwitter:timeline"
+    good_target, bad_target = "nasa", "this_user_not_real_zz91"
+    required_metric = "likes"
+    api_host = "api.fxtwitter.com"
+    optional = (("replies", "comments"), ("reposts", "shares"), ("quotes", "quotes"), ("views", "views"), ("bookmarks", "bookmarks"))
+
+    def fetch(self, ctx: Context, target: str) -> list[Record]:
+        if not HANDLE_RE.fullmatch(target):
+            raise SourceError(State.EMPTY, f"not an X handle: {target!r}")
+        response = ctx.client.get(self.host, f"https://{self.api_host}/2/profile/{target}/statuses", check_host=False)
+        if urlparse(response.final_url).hostname != self.api_host:
+            raise SourceError(State.SHAPE_CHANGED, f"redirected off {self.api_host}")
+        return self.parse(ctx, response.body, target)
+
+    def parse(self, ctx: Context, body: str, handle: str) -> list[Record]:
+        """The account's own posts. Reposts of other accounts are dropped, so the account's median stays its own."""
+        try:
+            results = json.loads(body)["results"]
+            if not isinstance(results, list):
+                raise TypeError("results is not a list")
+            return [self._post(ctx, post, handle, i + 1) for i, post in enumerate(results)
+                    if post["author"]["screen_name"].lower() == handle.lower()]
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise SourceError(State.SHAPE_CHANGED, f"timeline data changed: {exc!r}") from exc
+
+    def _post(self, ctx: Context, post: dict, handle: str, position: int) -> Record:
+        if post["type"] != "status" or not isinstance(post["likes"], int) or not str(post["url"]).startswith("https://x.com/"):
+            raise TypeError(f"post {str(post.get('id'))[:30]!r} has an unexpected type, like count or url")
+        metrics: dict[str, float] = {"likes": post["likes"], "position": position}
+        if isinstance(post["author"].get("followers"), int):
+            metrics["followers"] = post["author"]["followers"]
+        for field, name in self.optional:
+            if isinstance(post.get(field), int):
+                metrics[name] = post[field]
+        return self.record(ctx, url=post["url"], creator=handle, item_id=str(post["id"]), kind="post", text=str(post.get("text") or ""),
+                           metrics=metrics, attrs={"created_at": str(post.get("created_at") or "")})
 
 
 def parse_uses(number: str, unit: str) -> int:

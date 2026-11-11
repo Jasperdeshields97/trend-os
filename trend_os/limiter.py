@@ -1,4 +1,4 @@
-"""Per-host pacing and daily budgets, kept on disk. A block stops the host for the day; two days in a row parks it."""
+"""Per-host pacing and daily budgets, kept on disk. A block stops the host for the day. Repeated blocks wait longer, then park it."""
 from __future__ import annotations
 
 import datetime as dt
@@ -11,6 +11,9 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 from .states import LimiterRefused, SourceError, State
+
+
+BACKOFF_DAYS = (1, 2, 4, 7)  # days to wait after the 1st, 2nd, 3rd and 4th blocked try in a row; one more parks the host
 
 
 @dataclass(frozen=True)
@@ -56,10 +59,14 @@ class Limiter:
     def parked(self) -> dict:
         return self._read(self._dir / "parked.json")
 
+    def backoff(self) -> dict:
+        return self._read(self._dir / "backoff.json")
+
     def unpark(self, host: str) -> None:
+        """Clear a park and any backoff, so the next run may try the host."""
         with self._file_lock:
-            current = self.parked()
-            self._write(self._dir / "parked.json", {k: v for k, v in current.items() if k != host})
+            for name, current in (("parked.json", self.parked()), ("backoff.json", self.backoff())):
+                self._write(self._dir / name, {k: v for k, v in current.items() if k != host})
 
     def acquire(self, host: str) -> None:
         """Wait for the host's gap and spend one request, with nothing held afterwards."""
@@ -90,10 +97,18 @@ class Limiter:
         if self._deadline is not None and self._clock() >= self._deadline:
             raise LimiterRefused(State.UNREACHABLE, "run deadline reached")
         if host in self.parked():
-            raise LimiterRefused(State.BLOCKED, f"{host} is parked after two blocked days")
+            raise LimiterRefused(State.BLOCKED, f"{host} is parked after repeated blocks; a person runs unpark")
         entry = self._read(self._path(self._day())).get(host, {})
         if entry.get("stopped"):
             raise LimiterRefused(State(entry["stopped"]), f"{host} stopped for today")
+        waiting = self.backoff().get(host)
+        if waiting is not None:
+            try:
+                state, until, streak = State(waiting["state"]), str(waiting["until"]), int(waiting["streak"])
+            except (KeyError, TypeError, ValueError) as exc:  # a damaged entry must refuse, never allow
+                raise LimiterRefused(State.BLOCKED, f"{host} has a damaged backoff entry; check it, then run unpark") from exc
+            if self._day() < until:
+                raise LimiterRefused(state, f"{host} is backing off until {until} after {streak} blocked tries in a row")
         if entry.get("count", 0) >= rule.daily_cap:
             raise LimiterRefused(State.RATE_LIMITED, f"{host} reached its daily cap of {rule.daily_cap}")
 
@@ -105,11 +120,36 @@ class Limiter:
             self._write(path, {**data, host: {**entry, "count": entry.get("count", 0) + 1}})
 
     def stop(self, host: str, state: State) -> None:
-        """Stop the host for today. If it was also stopped yesterday, park it until a person clears it."""
+        """Stop the host for today. Each blocked try in a row waits longer; after the last wait, park it for a person."""
         with self._file_lock:
-            path = self._path(self._day())
+            today = self._day()
+            path = self._path(today)
             data = self._read(path)
+            if data.get(host, {}).get("stopped"):
+                return  # already counted today: a second refusal in one day is the same blocked try
             self._write(path, {**data, host: {**data.get(host, {}), "stopped": state.value}})
-            if self._read(self._path(self._day(-1))).get(host, {}).get("stopped"):
+            streak = self._blocked_before(host, today) + 1
+            if streak > len(BACKOFF_DAYS):
                 parked_path = self._dir / "parked.json"
-                self._write(parked_path, {**self._read(parked_path), host: self._day()})
+                self._write(parked_path, {**self._read(parked_path), host: today})
+                return
+            until = (dt.date.fromisoformat(today) + dt.timedelta(days=BACKOFF_DAYS[streak - 1])).isoformat()
+            entry = {"streak": streak, "until": until, "day": today, "state": state.value}
+            self._write(self._dir / "backoff.json", {**self.backoff(), host: entry})
+
+    def _blocked_before(self, host: str, today: str) -> int:
+        """Blocked tries in a row before today. A day with a clean read since the last block starts the count again."""
+        last = self.backoff().get(host)
+        if last is None:  # day files written before backoff existed still count as one blocked try
+            return 1 if self._read(self._path(self._day(-1))).get(host, {}).get("stopped") else 0
+        try:
+            day = dt.date.fromisoformat(last["day"]) + dt.timedelta(days=1)
+            streak = int(last["streak"])
+        except (KeyError, TypeError, ValueError):
+            return len(BACKOFF_DAYS)  # a damaged entry counts as the worst case, so the next block parks the host
+        while day.isoformat() < today:
+            seen = self._read(self._path(day.isoformat())).get(host, {})
+            if seen.get("count", 0) > 0 and not seen.get("stopped"):
+                return 0
+            day += dt.timedelta(days=1)
+        return streak

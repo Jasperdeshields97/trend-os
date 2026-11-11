@@ -5,7 +5,7 @@ import unittest
 from tests.helpers import FakeRunner, fixture, make_ctx, ok
 from trend_os.health import probe
 from trend_os.sources.feeds import AppleCharts, GoogleTrends, RedditRss
-from trend_os.sources.pages import InstagramAudio, TikTokDiscover, XSyndication, parse_uses
+from trend_os.sources.pages import InstagramAudio, TikTokDiscover, XSyndication, XTimeline, parse_uses
 from trend_os.sources.video import TikTokCreators, YouTubeSearch, YouTubeShorts, classify
 from trend_os.records import validate
 from trend_os.states import SourceError, State
@@ -118,6 +118,76 @@ class XTests(Base):
     def test_health_control_empty(self):
         ctx, _, _ = make_ctx({"nasa": ok(fixture("x.html")), "zz91": ok("")})
         self.assertIs(probe(XSyndication(), ctx).state, State.OK)
+
+
+FX = "https://api.fxtwitter.com/2/profile/"
+FX_MISSING = Response(404, '{"code":404,"results":[],"cursor":{"top":null,"bottom":null}}', FX + "x/statuses")
+
+
+class XTimelineTests(Base):
+    """FxTwitter's public timeline. The fixture is what the box read for hubermanlab on 2026-11-11, trimmed."""
+
+    def test_parse_keeps_own_posts_and_drops_reposts(self):
+        ctx, _, _ = make_ctx()
+        rows = XTimeline().parse(ctx, fixture("x_timeline.json"), "HubermanLab")
+        self.assertEqual([r.creator for r in rows], ["HubermanLab"] * 3)
+        self.assertEqual(rows[0].metrics, {"likes": 67, "position": 1, "followers": 1905648, "comments": 16, "shares": 1,
+                                           "quotes": 0, "views": 18037, "bookmarks": 8})
+        self.assertEqual(rows[0].url, "https://x.com/hubermanlab/status/2120590681278488910")
+        for row in rows:
+            validate(row)
+
+    def test_fetch_reads_the_timeline_url_on_its_own_budget(self):
+        ctx, transport, _ = make_ctx({"hubermanlab/statuses": ok(fixture("x_timeline.json"), FX + "hubermanlab/statuses")})
+        self.assertEqual(len(XTimeline().fetch(ctx, "hubermanlab")), 3)
+        self.assertEqual(transport.calls, [FX + "hubermanlab/statuses"])
+        self.assertEqual(XTimeline.host, "fxtwitter:timeline")
+
+    def test_bad_handle_never_reaches_network(self):
+        ctx, transport, _ = make_ctx()
+        self.assert_state(State.EMPTY, XTimeline().fetch, ctx, "bad/../handle")
+        self.assertEqual(transport.calls, [])
+
+    def test_unknown_account_is_empty_and_does_not_stop_the_host(self):
+        ctx, _, limiter = make_ctx({"zz91": FX_MISSING})
+        self.assert_state(State.EMPTY, XTimeline().fetch, ctx, "this_user_not_real_zz91")
+        limiter.acquire("fxtwitter:timeline")
+
+    def test_probe_ok_needs_data_and_a_failing_control(self):
+        good = ok(fixture("x_timeline.json").replace("hubermanlab", "nasa"), FX + "nasa/statuses")
+        ctx, _, _ = make_ctx({"nasa": good, "zz91": FX_MISSING})
+        self.assertIs(probe(XTimeline(), ctx).state, State.OK)
+
+    def test_probe_is_not_ok_when_the_service_answers_missing_for_a_real_account(self):
+        """Seen from the box: calls 10 s apart got 404 with no results, the same answer as an unknown account."""
+        ctx, _, _ = make_ctx({"nasa": FX_MISSING, "zz91": FX_MISSING})
+        self.assertIs(probe(XTimeline(), ctx).state, State.EMPTY)
+
+    def test_probe_is_red_when_the_control_returns_posts(self):
+        body = fixture("x_timeline.json")
+        ctx, _, _ = make_ctx({"nasa": ok(body.replace("hubermanlab", "nasa"), FX + "nasa/statuses"),
+                              "zz91": ok(body.replace("hubermanlab", "this_user_not_real_zz91"), FX + "zz91/statuses")})
+        self.assertIs(probe(XTimeline(), ctx).state, State.SHAPE_CHANGED)
+
+    def test_rate_limit_stops_the_host(self):
+        ctx, _, limiter = make_ctx({"nasa": Response(429, "", FX + "nasa/statuses")})
+        self.assert_state(State.RATE_LIMITED, XTimeline().fetch, ctx, "nasa")
+        self.assert_state(State.RATE_LIMITED, limiter.acquire, "fxtwitter:timeline")
+
+    def test_bad_shapes_are_shape_changed(self):
+        ctx, _, _ = make_ctx()
+        for body in ("<html>", "[]", '{"code":200}', '{"code":200,"results":["x"]}', '{"code":200,"results":[{"author":{"screen_name":"nasa"}}]}',
+                     '{"code":200,"results":[{"type":"status","id":"1","url":"https://evil.test/x","likes":1,"author":{"screen_name":"nasa"}}]}'):
+            with self.subTest(body):
+                self.assert_state(State.SHAPE_CHANGED, XTimeline().parse, ctx, body, "nasa")
+
+    def test_redirect_off_the_service_is_shape_changed(self):
+        ctx, _, _ = make_ctx({"nasa": ok(fixture("x_timeline.json"), "https://elsewhere.test/nasa")})
+        self.assert_state(State.SHAPE_CHANGED, XTimeline().fetch, ctx, "nasa")
+
+    def test_only_reposts_reads_as_nothing(self):
+        ctx, _, _ = make_ctx()
+        self.assertEqual(XTimeline().parse(ctx, fixture("x_timeline.json"), "someone_else"), [])
 
 
 class InstagramAudioTests(Base):

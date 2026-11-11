@@ -7,7 +7,7 @@ The plan and the survey behind it are in the vault: `reference/TREND_OS_PLAN_202
 ## Rules it enforces
 
 - **Logged out only, no official API tokens.** It has no code path for platform accounts, cookies or API tokens. It is built from free tools and our own code.
-- **No bot-check bypass.** An honest user agent, one IP, no proxies, no stealth browser, no forged signatures. A block is an answer, and the source stops for the day.
+- **No bot-check bypass.** An honest user agent, one IP, no proxies, no stealth browser, no forged signatures. A block is an answer, and the source stops for the day. Blocked tries in a row wait 1, 2, 4, then 7 days before the next single try; a fifth parks the host until a person runs `unpark`.
 - **No Apify, no paid API.** Python standard library, `curl`, and `yt-dlp` at a pinned version.
 - **A broken scraper never reads as "no trend".** Every source runs a known-good and a known-broken probe on every run. Only a source that passes both counts as read.
 
@@ -19,7 +19,7 @@ The plan and the survey behind it are in the vault: `reference/TREND_OS_PLAN_202
 | `apple_charts` | Top songs |
 | `tiktok_discover_us` | US trending tags and sounds |
 | `reddit_rss` | Top posts per subreddit. No scores |
-| `x_syndication` | Named accounts only. X answered 429 after a few calls, so expect this source to read RATE_LIMITED often |
+| `x_timeline` | Named accounts only, through FxTwitter's free public timeline API: likes, views, replies, reposts, followers. One call every 150 s, so keep the list to 4 accounts or fewer. A third-party service; it can go away |
 | `instagram_audio` | Use counts for library songs in `config/sounds.tsv` |
 | `instagram_embed` | Likes, comments, views and the creator's followers per post, from Instagram's published embed page. Reads only posts whose link is known: saved, imported, listed in config, or seen before. Re-read daily, so growth shows. No post date |
 | `browser_instagram_profile` | Follower and post counts for watched accounts, from the profile embed in a plain browser on the box. No post list |
@@ -81,7 +81,7 @@ python3 -m trend_os --root DIR health     # probe every source
 python3 -m trend_os --root DIR selftest   # prove the health check can say red
 python3 -m trend_os --root DIR digest --day 2026-11-10
 python3 -m trend_os --root DIR resume     # clear the no-progress brake
-python3 -m trend_os --root DIR unpark www.reddit.com
+python3 -m trend_os --root DIR unpark www.reddit.com   # clear a park or a backoff
 python3 -m unittest discover -s tests -t .
 ```
 

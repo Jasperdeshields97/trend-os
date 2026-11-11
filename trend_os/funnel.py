@@ -14,7 +14,7 @@ BROAD_SOURCES = frozenset({"google_trends", "tiktok_discover_us", "apple_charts"
 BOTTOM_RE = re.compile(r"\b(best|worth it|worth buying|\bvs\.?\b|versus|review|should i (buy|get)|recommend(ation)?s?|alternative to)\b", re.I)
 MIDDLE_RE = re.compile(r"\b(how (do|to|can|should)|why (do|does|is|am|are|can)|what (is|are|should)|tips?|guide|explained|beginner|mistakes?|help)\b", re.I)
 FEEDERS = {
-    TOP: ("google_trends", "tiktok_discover_us", "apple_charts", "tiktok_creators", "youtube_shorts", "x_syndication",
+    TOP: ("google_trends", "tiktok_discover_us", "apple_charts", "tiktok_creators", "youtube_shorts", "x_timeline",
           "instagram_audio", "substack_archive", "linkedin_pages", "threads_tags", "browser_threads",
           "instagram_embed"),
     MIDDLE: ("reddit_rss", "youtube_search"),

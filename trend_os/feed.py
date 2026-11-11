@@ -20,7 +20,7 @@ STALE_RUN_DAYS = 2
 TIERS = {"1k-20k": (1_000, 20_000), "20k-100k": (20_000, 100_000), "100k-1m": (100_000, 1_000_000),
          "1m-8m": (1_000_000, 8_000_000), "8m+": (8_000_000, float("inf"))}
 SORTS = ("outlier", "value", "recent")
-PLATFORM_SOURCE = {"tiktok": "tiktok_creators", "youtube": "youtube_shorts", "x": "x_syndication", "substack": "substack_archive",
+PLATFORM_SOURCE = {"tiktok": "tiktok_creators", "youtube": "youtube_shorts", "x": "x_timeline", "substack": "substack_archive",
                    "linkedin": "linkedin_pages", "threads": "browser_threads", "instagram": "instagram_embed"}
 DAY_S = 86400
 
