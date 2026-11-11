@@ -27,9 +27,32 @@ The plan and the survey behind it are in the vault: `reference/TREND_OS_PLAN_202
 
 Not covered, because a logged-out client cannot read them: Instagram profiles and discovery, Threads posts, LinkedIn.
 
+## Personal layer
+
+**Outlier feed.** `feed` ranks every scored post by how far it beat its creator's median. Filters: text (quotes for an exact phrase), platform, `--min-ratio`, audience `--tier`, `--creator`, `--list`, `--since-days`, and a `--lens`:
+
+| Lens | Means |
+|---|---|
+| `surge` | 5x or more its creator's median |
+| `underdog` | 3x or more, from a creator under 100K followers |
+| `fast_start` | Under 3 days old and already 3x or more |
+| `long_runner` | Over 180 days old and 5x or more |
+
+Every answer has a `status`. `no_match` means every relevant source and creator was read. `unknown` means something failed, was not scored, or could not be tested, and `coverage` says what.
+
+**Watch lists.** `watch add gym tiktok somehandle`. Lists add to the next daily run, up to 15 creators each on TikTok and YouTube. X has no room for watched accounts.
+
+**Boards.** `board create swipe`, then `board save swipe URL --section Hooks`. A post the engine has scored keeps its creator, numbers and ratio. `board hooks swipe` lists opening lines, strongest first.
+
+**MCP.** `python3 -m trend_os --root DIR mcp` serves these as tools over stdio. It reads stored data and edits lists and boards. It cannot scrape, post or send. To connect it to Claude Code on the Mac, reading the box:
+
+```bash
+claude mcp add trend-os -- ssh jarvis-box "cd /opt/trend-os/app && python3 -m trend_os --root /mnt/data/trend-os/var mcp"
+```
+
 ## What it writes
 
-Under `--root` (default `/opt/trend-os/var`):
+Under `--root` (default `/mnt/data/trend-os/var`):
 
 - `data/<source>/<day>.jsonl`: every observation, append-only.
 - `runs/<day>.json`: each source's state and why.
@@ -67,6 +90,6 @@ Without them each record says `needs_model`.
 
 ## Deploy
 
-`sudo deploy/install.sh` on the box. It refuses if the disk has under 1 GB free. It needs no keys. Loop details are in `docs/LOOP.md`.
+`sudo deploy/install.sh` on the box. It refuses if `/mnt/data` is not mounted, or if `/` or `/mnt/data` has under 1 GB free. It needs no keys. Loop details are in `docs/LOOP.md`.
 
 The first live run from the box is in `docs/first-run-2026-11-11/`.

@@ -1,8 +1,10 @@
 """Video platforms through yt-dlp at a pinned version. Flat listings only: single-video reads are bot-checked on the box."""
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
+from typing import Sequence
 
 from ..records import Record
 from ..states import SourceError, State
@@ -15,6 +17,7 @@ RATE_RE = re.compile(r"http error 429|too many requests")
 METRIC_FIELDS = {"view_count": "views", "like_count": "likes", "comment_count": "comments",
                  "repost_count": "shares", "save_count": "saves", "duration": "duration", "timestamp": "posted_ts"}
 PLAYLIST_END = 30
+TIKTOK_DATA_RE = re.compile(r"__UNIVERSAL_DATA_FOR_REHYDRATION__[^>]*>(.*?)</script>", re.S)
 RUN_TIMEOUT_S = 150
 
 
@@ -83,12 +86,46 @@ class YtDlpSource(Source):
                            text=str(entry.get("title") or ""), metrics=metrics, attrs=attrs)
 
 
+def parse_tiktok_followers(body: str) -> int | None:
+    """Follower count from a public profile page, or None when the page does not carry it."""
+    match = TIKTOK_DATA_RE.search(body)
+    if not match:
+        return None
+    try:
+        count = json.loads(match.group(1))["__DEFAULT_SCOPE__"]["webapp.user-detail"]["userInfo"]["stats"]["followerCount"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return count if isinstance(count, int) and not isinstance(count, bool) else None
+
+
 class TikTokCreators(YtDlpSource):
     name, platform, host = "tiktok_creators", "tiktok", "www.tiktok.com"
     good_target, bad_target = "tiktok", "this_user_not_real_zz91"
 
     def url_for(self, target: str) -> str:
         return f"https://www.tiktok.com/@{target}"
+
+    def __init__(self, targets: Sequence[str] = ()) -> None:
+        super().__init__(targets)
+        self._audience_refused = False
+
+    def fetch(self, ctx: Context, target: str) -> list[Record]:
+        records = super().fetch(ctx, target)
+        followers = self._followers(ctx, target) if records and not self._audience_refused else None
+        if followers is None:
+            return records
+        return [dataclasses.replace(r, metrics={**r.metrics, "followers": followers}) for r in records]
+
+    def _followers(self, ctx: Context, target: str) -> int | None:
+        """Audience size is optional. One refusal ends these extra requests for the run, and the host stays open."""
+        try:
+            response = ctx.client.get_optional(self.host, self.url_for(target))
+        except SourceError:
+            response = None
+        if response is None:
+            self._audience_refused = True
+            return None
+        return parse_tiktok_followers(response.body)
 
 
 class YouTubeShorts(YtDlpSource):

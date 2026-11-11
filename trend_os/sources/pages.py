@@ -71,6 +71,9 @@ class XSyndication(Source):
 
     def _tweet(self, ctx: Context, tweet: dict, handle: str, position: int) -> Record:
         metrics = {"likes": tweet["favorite_count"], "position": position}
+        user = tweet.get("user")
+        if isinstance(user, dict) and isinstance(user.get("followers_count"), int):
+            metrics["followers"] = user["followers_count"]
         for field, name in (("reply_count", "comments"), ("retweet_count", "shares"), ("quote_count", "quotes")):
             if isinstance(tweet.get(field), int):
                 metrics[name] = tweet[field]

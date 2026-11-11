@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import engine, funnel, health, templates, why
+from . import engine, funnel, health, personal, templates, why, watchlist
 from .baseline import score_posts
 from .client import Client
 from .config import Config, ConfigError, load
@@ -104,7 +104,8 @@ def cmd_run(root: Path, cfg: Config, force: bool) -> int:
     ctx = make_context(root, cfg, time.time() + cfg.wall_clock_s)
     try:
         with engine.run_lock(root):
-            report = engine.run_once(root, engine.build_sources(cfg.targets), ctx, force=force)
+            targets = watchlist.effective_targets(cfg.targets, root)
+            report = engine.run_once(root, engine.build_sources(targets), ctx, force=force)
     except engine.RunRefused as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 3
@@ -117,7 +118,7 @@ def cmd_run(root: Path, cfg: Config, force: bool) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="trend-os", description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path("/opt/trend-os/var"))
+    parser.add_argument("--root", type=Path, default=Path("/mnt/data/trend-os/var"))
     parser.add_argument("--config", type=Path, default=REPO_CONFIG)
     sub = parser.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run")
@@ -129,18 +130,21 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("resume")
     unpark = sub.add_parser("unpark")
     unpark.add_argument("host")
+    personal.register(sub)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     try:
         cfg = load(args.config)
         return _dispatch(args, cfg)
-    except (ConfigError, SourceError, OSError) as exc:
+    except (ConfigError, SourceError, OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
 
 def _dispatch(args: argparse.Namespace, cfg: Config) -> int:
     root: Path = args.root
+    if args.cmd in personal.COMMANDS:
+        return personal.dispatch(args)
     if args.cmd == "run":
         return cmd_run(root, cfg, args.force)
     if args.cmd == "health":

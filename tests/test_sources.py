@@ -174,7 +174,7 @@ class VideoTests(Base):
 
     def test_health_tiktok(self):
         runner = self.good_runner("ytdlp_tiktok.json", "zz91", "ERROR: Unable to extract secondary user ID")
-        ctx, _, _ = make_ctx(runner=runner)
+        ctx, _, _ = make_ctx({"@tiktok": ok(fixture("tiktok_profile.html"))}, runner=runner)
         self.assertIs(probe(TikTokCreators(), ctx).state, State.OK)
 
     def test_health_youtube(self):
@@ -196,7 +196,7 @@ class VideoTests(Base):
 
     def test_no_impersonation_flags(self):
         runner = FakeRunner({"tiktok": Completed(0, fixture("ytdlp_tiktok.json"), "")})
-        ctx, _, _ = make_ctx(runner=runner)
+        ctx, _, _ = make_ctx({"@tiktok": ok(fixture("tiktok_profile.html"))}, runner=runner)
         TikTokCreators().fetch(ctx, "tiktok")
         flat = " ".join(runner.calls[-1])
         for word in ("--impersonate", "--cookies", "--proxy", "--username"):

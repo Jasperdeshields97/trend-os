@@ -6,7 +6,7 @@ After=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory=/opt/trend-os/app
-ExecStart=/usr/bin/python3 -m trend_os --root /opt/trend-os/var run
+ExecStart=/usr/bin/python3 -m trend_os --root /mnt/data/trend-os/var run
 # 15 minute engine brake plus margin for the digest
 TimeoutStartSec=1200
 # Exit 2 means some sources were not OK. The run report says which, so the unit is still a success.
@@ -15,5 +15,5 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/opt/trend-os/var
+ReadWritePaths=/mnt/data/trend-os/var
 MemoryMax=512M

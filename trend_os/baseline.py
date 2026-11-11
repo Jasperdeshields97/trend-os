@@ -31,6 +31,8 @@ class Scored:
     sound: str
     first_seen: str
     last_seen: str = ""
+    followers: float | None = None
+    posted_ts: float | None = None
 
 
 def group_snapshots(records: Iterable[Record]) -> dict[str, list[Record]]:
@@ -86,4 +88,4 @@ def _score_one(rows: list[Record], others: list[list[Record]]) -> list[Scored]:
     value = latest.metrics[metric]
     return [Scored(latest.platform, latest.creator, latest.item_id, latest.url, latest.text, metric, value, median,
                    value / median, len(values), _is_mature(rows), latest.attrs.get("sound", ""), latest.first_seen,
-                   latest.observed_at)]
+                   latest.observed_at, latest.metrics.get("followers"), latest.metrics.get("posted_ts"))]

@@ -28,6 +28,14 @@ class Client:
             response = self._once(host, url)
         return self._judge(host, url, response)
 
+    def get_optional(self, host: str, url: str) -> Response | None:
+        """A paced GET for optional data. A refusal returns None and never stops the host for its required sources."""
+        response = self._once(host, url)
+        path = urlparse(response.final_url).path
+        if not 200 <= response.status < 300 or path.startswith(LOGIN_PATHS + MISSING_PATHS):
+            return None
+        return response
+
     def _once(self, host: str, url: str) -> Response:
         with self.limiter.slot(host):
             return self._transport.get(url)
