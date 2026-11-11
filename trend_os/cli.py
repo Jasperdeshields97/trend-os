@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import engine, enrich, funnel, health, personal, templates, why, watchlist
+from . import engine, enrich, funnel, health, personal, refs, templates, why, watchlist
 from .baseline import score_posts
 from .client import Client
 from .config import Config, ConfigError, load
@@ -132,6 +132,15 @@ def cmd_run(root: Path, cfg: Config, force: bool) -> int:
     return 0 if all(s["state"] == "OK" for s in report["sources"]) else 2
 
 
+def cmd_refs(root: Path, cfg: Config, args: argparse.Namespace) -> int:
+    """Manual only. Saves measurement copies of the top outlier videos; one yt-dlp call per post, through the limiter."""
+    request = refs.Request(limit=args.limit, platform=args.platform, lens=args.lens, list_name=args.list_name, since_days=args.since_days,
+                           min_ratio=args.min_ratio, max_seconds=args.max_seconds, max_mb=args.max_mb, height=args.height)
+    limiter = Limiter(root / "state", cfg.rules)
+    print(json.dumps(refs.run(root, limiter, SubprocessRunner(), request, dt.datetime.now(dt.timezone.utc)), indent=1))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="trend-os", description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("/mnt/data/trend-os/var"))
@@ -146,6 +155,16 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("resume")
     unpark = sub.add_parser("unpark")
     unpark.add_argument("host")
+    r = sub.add_parser("refs", help="MANUAL: save small measurement copies of the top outlier videos. Not part of the daily run")
+    r.add_argument("--limit", type=int, default=refs.DEFAULT_LIMIT, help=f"posts to try, 1 to {refs.MAX_LIMIT}")
+    r.add_argument("--platform", default="", help="tiktok, youtube or instagram")
+    r.add_argument("--lens", default="")
+    r.add_argument("--list", dest="list_name", default="")
+    r.add_argument("--since-days", type=float, default=refs.DEFAULT_SINCE_DAYS)
+    r.add_argument("--min-ratio", type=float, default=refs.DEFAULT_MIN_RATIO)
+    r.add_argument("--max-seconds", type=int, default=refs.DEFAULT_MAX_SECONDS)
+    r.add_argument("--max-mb", type=int, default=refs.DEFAULT_MAX_MB)
+    r.add_argument("--height", type=int, default=refs.DEFAULT_HEIGHT)
     personal.register(sub)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
@@ -170,6 +189,8 @@ def _dispatch(args: argparse.Namespace, cfg: Config) -> int:
     if args.cmd == "digest":
         print(build_digest(root, cfg, args.day))
         return 0
+    if args.cmd == "refs":
+        return cmd_refs(root, cfg, args)
     if args.cmd == "unpark":
         Limiter(root / "state", cfg.rules).unpark(args.host)
         return 0

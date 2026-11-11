@@ -1,13 +1,14 @@
 """MCP server over stdio, in the standard library. It reads stored data and edits lists and boards. It never scrapes, posts or sends."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import logging
 import sys
 from pathlib import Path
 from typing import Any, Callable, TextIO
 
-from . import __version__, boards, feed, watchlist
+from . import __version__, boards, feed, refs, watchlist
 
 log = logging.getLogger(__name__)
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -38,9 +39,10 @@ TOOLS: dict[str, tuple[str, dict]] = {
     "trend_board_save": ("Save a link to a board. If the engine has scored it, its stats are kept.", _schema(["board", "url"], board=STR, url=STR, section=STR, note=STR)),
     "trend_board_show": ("Read every item on a board, or one section.", _schema(["board"], board=STR, section=STR)),
     "trend_board_remove_item": ("Remove one item from a board.", _schema(["board", "item_id"], board=STR, item_id=STR)),
+    "refs_list": ("Read-only: the manifest rows of the measurement copies saved on one day (default today, UTC). Downloads nothing.", _schema([], day=STR)),
     "trend_board_hooks": ("The opening lines of a board's saved posts, strongest breakout first.", _schema(["board"], board=STR, section=STR)),
 }
-USER_ERRORS = (boards.BoardError, watchlist.WatchError, feed.QueryError)
+USER_ERRORS = (boards.BoardError, watchlist.WatchError, feed.QueryError, refs.RefsError)
 
 
 def _query(args: dict) -> feed.Query:
@@ -60,6 +62,7 @@ def _handlers(root: Path) -> dict[str, Callable[[dict], Any]]:
         "trend_board_save": lambda a: boards.save(root, a["board"], a["url"], a.get("section", ""), a.get("note", "")),
         "trend_board_show": lambda a: boards.show(root, a["board"], a.get("section", "")),
         "trend_board_remove_item": lambda a: boards.remove_item(root, a["board"], a["item_id"]),
+        "refs_list": lambda a: refs.list_day(root, a.get("day") or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")),
         "trend_board_hooks": lambda a: boards.hook_bank(root, a["board"], a.get("section", "")),
     }
 
