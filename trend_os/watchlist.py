@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 SOURCE_FOR = {"tiktok": "tiktok_creators", "youtube": "youtube_shorts", "x": "x_syndication", "substack": "substack_archive",
-              "linkedin": "linkedin_pages", "threads": "browser_threads", "instagram": "instagram_graph"}
+              "linkedin": "linkedin_pages", "threads": "browser_threads", "instagram": "browser_instagram_profile"}
 # X allows only a few calls per run, all used by its probes and one configured account, so it cannot carry watched accounts.
 MAX_PER_PLATFORM = {"tiktok": 15, "youtube": 15, "x": 0, "substack": 30, "linkedin": 4, "threads": 15, "instagram": 30}
 HANDLE_RES = {"tiktok": re.compile(r"[A-Za-z0-9_.]{1,40}"), "youtube": re.compile(r"[A-Za-z0-9_.-]{1,40}"),

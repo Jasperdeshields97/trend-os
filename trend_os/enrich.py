@@ -10,6 +10,7 @@ from typing import Callable
 from . import boards
 from .client import STOP_NONE
 from .sources.base import Context
+from .sources.instagram_embed import EMBED_HOST, enrich_reader
 from .sources.publishing import interaction_counts, ld_blocks
 from .sources.threads import og_tags
 from .states import LimiterRefused, SourceError, State
@@ -18,13 +19,13 @@ log = logging.getLogger(__name__)
 X_RE = re.compile(r"https://(?:www\.)?(?:x|twitter)\.com/([A-Za-z0-9_]{1,30})/status/(\d{1,25})(?:[/?#].*)?")
 THREADS_RE = re.compile(r"https://www\.threads\.(?:com|net)/@([A-Za-z0-9_.]{1,40})/post/([A-Za-z0-9_-]{1,40})(?:[/?#].*)?")
 LINKEDIN_RE = re.compile(r"https://www\.linkedin\.com/posts/([A-Za-z0-9_%-]{1,300})(?:[/?#].*)?")
-INSTAGRAM_RE = re.compile(r"https://www\.instagram\.com/(?:[A-Za-z0-9_.]{1,40}/)?(reels?|p|tv)/([A-Za-z0-9_-]{5,40})(?:[/?#].*)?")
+INSTAGRAM_RE = re.compile(r"https://www\.instagram\.com/(?:[A-Za-z0-9_.]{1,40}/)?(reels?|p|tv)/([A-Za-z0-9_-]{6,40})(?:[/?#].*)?")
 MAX_PER_RUN = 20
 MAX_TRIES = 3
 YTDLP_TIMEOUT_S = 90
 TEXT_MAX = 2000
 KEEP_TEXT = ("scraped_text", "creator")
-KEEP_NUMBERS = ("followers", "likes", "comments", "shares", "views")
+KEEP_NUMBERS = ("followers", "likes", "comments", "shares", "views", "posted_ts")
 
 
 def _x(ctx: Context, match: re.Match[str]) -> dict:
@@ -57,23 +58,13 @@ def _linkedin(ctx: Context, match: re.Match[str]) -> dict:
 
 
 def _instagram(ctx: Context, match: re.Match[str]) -> dict:
-    url = f"https://www.instagram.com/{match.group(1)}/{match.group(2)}/"
-    args = ["yt-dlp", "--ignore-config", "--no-cache-dir", "--no-warnings", "--skip-download", "-J", "--", url]
-    with ctx.client.limiter.slot("www.instagram.com"):
-        done = ctx.runner.run(args, YTDLP_TIMEOUT_S)
-    if done.returncode != 0:
-        raise SourceError(State.EMPTY, "the post could not be read logged out")
-    try:
-        data = json.loads(done.stdout)
-        return {"scraped_text": str(data.get("description") or data.get("title") or ""), "creator": str(data.get("channel") or data.get("uploader") or ""),
-                "likes": data.get("like_count"), "comments": data.get("comment_count"), "views": data.get("view_count")}
-    except (ValueError, AttributeError) as exc:
-        raise SourceError(State.SHAPE_CHANGED, "post data changed") from exc
+    """Instagram's published embed page, the same read as the daily source."""
+    return enrich_reader(ctx, match.group(2))
 
 
 ROUTES: tuple[tuple[re.Pattern[str], str, Callable[[Context, re.Match[str]], dict]], ...] = (
     (X_RE, "api.fxtwitter.com", _x), (THREADS_RE, "www.threads.com", _threads), (LINKEDIN_RE, "www.linkedin.com", _linkedin),
-    (INSTAGRAM_RE, "www.instagram.com", _instagram))
+    (INSTAGRAM_RE, EMBED_HOST, _instagram))
 
 
 def host_for(url: str) -> str | None:
@@ -134,8 +125,8 @@ def _read_one(root: Path, ctx: Context, slug: str, item: dict, host: str, closed
     except SourceError as exc:
         log.warning("could not read a saved link: %s", exc.state.value)
         counts["failed"] += 1
-        if exc.state is State.RATE_LIMITED:
-            closed.add(host)
+        if exc.state in (State.RATE_LIMITED, State.BLOCKED):
+            closed.add(host)  # a block is the site's answer, not the link's fault, so the link keeps its tries
         else:
             boards.set_page(root, slug, item["id"], None)
         return

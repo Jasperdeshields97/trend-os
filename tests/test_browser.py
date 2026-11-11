@@ -262,18 +262,6 @@ class BrowseRunTests(unittest.TestCase):
         (root / "state" / "browse_report.json").write_text(json.dumps({"day": today, "sources": []}))
         self.assertEqual(browse.run(root, Path(__file__).parent.parent / "config"), 3)
 
-    def test_instagram_off_shows_when_asked_for(self):
-        import datetime as dt
-        root = Path(tempfile.mkdtemp())
-        (root / "runs").mkdir()
-        report = {"observed_at": "2026-11-10T12:00:00+00:00", "sources": [{"name": "instagram_graph", "state": "OFF"}, {"name": "tiktok_creators", "state": "OK"}]}
-        (root / "runs" / "2026-11-10.json").write_text(json.dumps(report))
-        now = dt.datetime.fromisoformat("2026-11-10T12:00:00+00:00").timestamp()
-        asked = feed.search(root, feed.Query(platforms=("instagram",)), now)
-        self.assertEqual(asked["status"], "unknown")
-        self.assertIn("instagram (OFF)", asked["coverage"])
-        self.assertNotIn("instagram", feed.search(root, feed.Query(), now)["coverage"])
-
     def test_never_browsed_is_not_no_match(self):
         root = Path(tempfile.mkdtemp())
         (root / "runs").mkdir()

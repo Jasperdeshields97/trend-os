@@ -9,13 +9,14 @@ import sys
 import time
 from pathlib import Path
 
-from . import engine, enrich, funnel, health, meta_auth, personal, templates, why, watchlist
+from . import engine, enrich, funnel, health, personal, templates, why, watchlist
 from .baseline import score_posts
 from .client import Client
 from .config import Config, ConfigError, load
 from .digest import render, write_outputs
 from .limiter import Limiter
 from .records import Record, parse_time
+from .sources.instagram_embed import InstagramEmbed, known_codes
 from .sources.base import Context, Source
 from .states import SourceError, State
 from .store import Store
@@ -71,10 +72,7 @@ def cmd_health(root: Path, cfg: Config) -> int:
     worst = 0
     try:
         with engine.run_lock(root):
-            meta = meta_auth.load()
-            for run in engine.off_runs(meta):
-                print(f"{run.name}: {run.state} - {run.detail}")
-            for source in engine.build_sources(cfg.targets, meta=meta):
+            for source in engine.build_sources(cfg.targets):
                 verdict = health.probe(source, ctx)
                 worst = worst or int(verdict.state is not State.OK)
                 print(f"{source.name}: {verdict.state.value} - {verdict.detail}")
@@ -118,9 +116,10 @@ def cmd_run(root: Path, cfg: Config, force: bool) -> int:
     try:
         with engine.run_lock(root):
             targets = watchlist.effective_targets(cfg.targets, root)
-            meta = meta_auth.load()
-            sources = engine.build_sources(targets, ctx.now[:10], meta)
-            report = engine.run_once(root, sources, ctx, force=force, off=engine.off_runs(meta))
+            # Instagram posts can only be read when their link is known, so the run re-reads every known post.
+            codes = known_codes(root, parse_time(ctx.now), cfg.targets.get(InstagramEmbed.name, ()))
+            targets = {**targets, InstagramEmbed.name: codes}
+            report = engine.run_once(root, engine.build_sources(targets, ctx.now[:10]), ctx, force=force)
             saved = _enrich(root, cfg)
     except engine.RunRefused as exc:
         print(f"refused: {exc}", file=sys.stderr)
@@ -130,8 +129,7 @@ def cmd_run(root: Path, cfg: Config, force: bool) -> int:
     print(f"written {report['written']}, refused {report['refused']}, {report['seconds']} s")
     print(f"saved links: {saved}")
     print(build_digest(root, cfg, report["day"]))
-    # OFF is a switch Jasper has not turned on, not a failure. The digest still names it every day.
-    return 0 if all(s["state"] in ("OK", "OFF") for s in report["sources"]) else 2
+    return 0 if all(s["state"] == "OK" for s in report["sources"]) else 2
 
 
 def main(argv: list[str] | None = None) -> int:

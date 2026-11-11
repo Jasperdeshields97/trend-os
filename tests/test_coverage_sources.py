@@ -14,7 +14,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from tests.helpers import NOW, FakeRunner, fixture, make_ctx, ok, post
+from tests.helpers import NOW, fixture, make_ctx, ok, post
 from trend_os import boards, enrich, funnel, importers, save_door, watchlist
 from trend_os.baseline import score_posts
 from trend_os.digest import KNOWN_LIMITS, render
@@ -24,7 +24,7 @@ from trend_os.sources.pages import TikTokDiscoverUS
 from trend_os.sources.publishing import LinkedInPages, SubstackArchive, ld_blocks
 from trend_os.sources.threads import ThreadsProfiles, ThreadsTags
 from trend_os.states import SourceError, State
-from trend_os.transport import Completed, Response
+from trend_os.transport import Response
 
 MISSING = Response(404, "", "")
 LOGIN = Response(200, "<html>", "https://www.threads.com/login/?next=x")
@@ -194,10 +194,11 @@ class EnrichTests(Base):
         self.assertEqual((page["likes"], page["comments"], page["creator"]), (4831, 267, "Acme"))
 
     def test_instagram(self):
-        runner = FakeRunner({"instagram": Completed(0, json.dumps({"description": "d", "channel": "c", "like_count": 7}), "")})
-        ctx, _, _ = make_ctx(runner=runner)
-        self.assertEqual(enrich.read_page(ctx, "https://www.instagram.com/reel/AbCdEf1/")["likes"], 7)
-        self.assertIn("--", runner.calls[-1])
+        """Saved Instagram links are read through the embed page, rebuilt from the code alone."""
+        ctx, transport, _ = make_ctx({"/p/DboBZGQuVpg/embed/captioned/": ok(fixture("ig_embed_good.html"), "https://www.instagram.com/p/DboBZGQuVpg/embed/captioned/")})
+        page = enrich.read_page(ctx, "https://www.instagram.com/reel/DboBZGQuVpg/?igsh=x")
+        self.assertEqual((page["likes"], page["creator"], page["views"]), (2295428, "sam_sulek", 13339206))
+        self.assertEqual(transport.calls, ["https://www.instagram.com/p/DboBZGQuVpg/embed/captioned/"])
 
     def test_unknown_or_hostile_urls_are_never_fetched(self):
         ctx, transport, _ = make_ctx()

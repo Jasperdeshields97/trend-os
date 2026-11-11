@@ -21,7 +21,7 @@ TIERS = {"1k-20k": (1_000, 20_000), "20k-100k": (20_000, 100_000), "100k-1m": (1
          "1m-8m": (1_000_000, 8_000_000), "8m+": (8_000_000, float("inf"))}
 SORTS = ("outlier", "value", "recent")
 PLATFORM_SOURCE = {"tiktok": "tiktok_creators", "youtube": "youtube_shorts", "x": "x_syndication", "substack": "substack_archive",
-                   "linkedin": "linkedin_pages", "threads": "browser_threads", "instagram": "instagram_graph"}
+                   "linkedin": "linkedin_pages", "threads": "browser_threads", "instagram": "instagram_embed"}
 DAY_S = 86400
 
 
@@ -155,8 +155,7 @@ def coverage(report: dict | None, platforms: Sequence[str], now: float) -> tuple
         return False, "No run report exists, so coverage is unknown."
     age = (now - parse_time(report["observed_at"]).timestamp()) / DAY_S
     states = {s["name"]: s["state"] for s in report["sources"]}
-    # A switched-off source counts only when asked for by name: an unfiltered query is about what the run reads.
-    wanted = list(platforms) or [p for p, source in PLATFORM_SOURCE.items() if states.get(source, "OFF") != "OFF"]
+    wanted = list(platforms) or [p for p, source in PLATFORM_SOURCE.items() if source in states]
     failed = [f"{p} ({states.get(PLATFORM_SOURCE[p], 'NOT RUN')})" for p in wanted if states.get(PLATFORM_SOURCE[p]) != "OK"]
     stale = age > STALE_RUN_DAYS
     parts = [f"Last run {report['observed_at'][:10]}."]

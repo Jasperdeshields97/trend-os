@@ -27,18 +27,18 @@ daily_cap = 10
 [hosts."api.fxtwitter.com"]
 gap_s = 10
 daily_cap = 25
-# Instagram's audio pages redirected to a login wall after 39 reads at a 2 s pace, so a run reads fewer, slower.
 [hosts."browser:threads"]
 gap_s = 45
 daily_cap = 15
-# Meta Graph API. Business Discovery falls under Meta's platform rate limit; this stays far below it.
-[hosts."graph.facebook.com"]
-gap_s = 20
-daily_cap = 40
-# Used only by the optional manual `browse` command.
+# Instagram's published post embed pages. 10 of 10 read from the box at 15 s apart with no wall.
+[hosts."instagram:embed"]
+gap_s = 15
+daily_cap = 80
+# Profile embeds in a plain browser on the box, and the optional manual `browse` command.
 [hosts."browser:instagram"]
 gap_s = 45
 daily_cap = 45
+# Instagram's audio pages redirected to a login wall after 39 reads at a 2 s pace, so a run reads fewer, slower.
 [hosts."www.instagram.com"]
 gap_s = 12
 daily_cap = 50
@@ -68,8 +68,9 @@ linkedin_pages = ["company/whoop", "company/peloton"]
 threads_tags = ["fitness", "gym", "workout", "health", "wellness", "running", "nutrition"]
 threads_profiles = ["zuck"]
 browser_threads = ["zuck", "mosseri"]
-# Business and Creator accounts read through Meta's API. Off until a token file exists; see the README.
-instagram_graph = []
+# Post codes to re-read daily, besides saved links and posts already seen. Example: a Sam Sulek reel.
+instagram_embed = ["DboBZGQuVpg"]
+browser_instagram_profile = []
 reddit_rss = ["Fitness", "bodybuilding", "naturalbodybuilding", "Supplements", "NewTubers"]
 x_syndication = ["hubermanlab"]
 tiktok_creators = ["tiktok", "sam_sulek", "gregdoucette", "bitterbuilds", "kevinhortn"]

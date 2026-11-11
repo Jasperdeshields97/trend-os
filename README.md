@@ -6,9 +6,9 @@ The plan and the survey behind it are in the vault: `reference/TREND_OS_PLAN_202
 
 ## Rules it enforces
 
-- **Logged out, with one exception.** It has no code path for logins, cookies or session tokens. The one exception is Meta's official Graph API for Instagram, behind a token Jasper connects himself. That source only reads, and it is off until the token exists.
+- **Logged out only, no official API tokens.** It has no code path for platform accounts, cookies or API tokens. It is built from free tools and our own code.
 - **No bot-check bypass.** An honest user agent, one IP, no proxies, no stealth browser, no forged signatures. A block is an answer, and the source stops for the day.
-- **No Apify, no paid API.** Python standard library, `curl`, and `yt-dlp` at a pinned version. Meta's Graph API has no per-call price.
+- **No Apify, no paid API.** Python standard library, `curl`, and `yt-dlp` at a pinned version.
 - **A broken scraper never reads as "no trend".** Every source runs a known-good and a known-broken probe on every run. Only a source that passes both counts as read.
 
 ## What it reads
@@ -21,7 +21,8 @@ The plan and the survey behind it are in the vault: `reference/TREND_OS_PLAN_202
 | `reddit_rss` | Top posts per subreddit. No scores |
 | `x_syndication` | Named accounts only. X answered 429 after a few calls, so expect this source to read RATE_LIMITED often |
 | `instagram_audio` | Use counts for library songs in `config/sounds.tsv` |
-| `instagram_graph` | Business and Creator accounts: followers, and the last 25 posts with likes, comments and views. Needs a Meta token, and is off until one exists. See "Instagram: connect a Meta token" below |
+| `instagram_embed` | Likes, comments, views and the creator's followers per post, from Instagram's published embed page. Reads only posts whose link is known: saved, imported, listed in config, or seen before. Re-read daily, so growth shows. No post date |
+| `browser_instagram_profile` | Follower and post counts for watched accounts, from the profile embed in a plain browser on the box. No post list |
 | `tiktok_creators` | Views, likes, shares, saves, sound, date per video |
 | `youtube_shorts` | Views per Short |
 | `youtube_search` | Search results with views |
@@ -30,7 +31,7 @@ The plan and the survey behind it are in the vault: `reference/TREND_OS_PLAN_202
 | `threads_tags`, `threads_profiles` | Tag volume, follower and thread counts |
 | `browser_threads` | About 5 recent posts per profile with likes, read in a plain browser on the box |
 
-Not covered: personal (non-professional) Instagram accounts, Instagram search and hashtag discovery, X search. A source that is off shows as `OFF` in every run report and digest, so its absence never reads as "no trend".
+Not covered: a creator's list of recent Instagram posts (the profile page is behind a login wall for the box), Instagram search and hashtag discovery, X search. Feed a post in with the save door or an import, and the box tracks it from then on.
 
 ## Personal layer
 
@@ -45,15 +46,15 @@ Not covered: personal (non-professional) Instagram accounts, Instagram search an
 
 Every answer has a `status`. `no_match` means every relevant source and creator was read. `unknown` means something failed, was not scored, or could not be tested, and `coverage` says what.
 
-**Watch lists.** `watch add gym tiktok somehandle`. Lists add to the next daily run, up to 15 creators each on TikTok and YouTube, and 30 on Instagram once a Meta token is connected. X has no room for watched accounts.
+**Watch lists.** `watch add gym tiktok somehandle`. Lists add to the next daily run, up to 15 creators each on TikTok and YouTube, and 12 on Instagram (profile size only). X has no room for watched accounts.
 
 **Boards.** `board create swipe`, then `board save swipe URL --section Hooks`. A post the engine has scored keeps its creator, numbers and ratio. `board hooks swipe` lists opening lines, strongest first.
 
-**Save door.** `door serve` runs a small token-protected endpoint, bound only to loopback or the tailnet, that adds any link to a board. It stores links and never fetches what it is given. `door bookmarklet --host 100.94.214.125` prints a browser bookmarklet. On an iPhone, make a Shortcut that accepts shared URLs and POSTs `{"token": "...", "url": "..."}` as JSON to `http://100.94.214.125:8787/save`. The daily run then fills saved X, Threads and LinkedIn links from their public pages. Saved Instagram links get what the logged-out page shows, which is often a login wall.
+**Save door.** `door serve` runs a small token-protected endpoint, bound only to loopback or the tailnet, that adds any link to a board. It stores links and never fetches what it is given. `door bookmarklet --host 100.94.214.125` prints a browser bookmarklet. On an iPhone, make a Shortcut that accepts shared URLs and POSTs `{"token": "...", "url": "..."}` as JSON to `http://100.94.214.125:8787/save`. The daily run then fills saved X, Threads and LinkedIn links from their public pages. Saved Instagram links are read from their embed page, and join the daily re-read.
 
 **Your own exports.** `import path/to/like.js` or `import saved_posts.json` adds links from an X archive or an Instagram data download. The importer was written from the documented file shapes, and has not yet seen a real export. If it finds no links it says so.
 
-**Optional manual tool: `browse`.** Not part of the daily run, the install, or the feed's coverage. It reads watched Instagram profiles in a plain, logged-out browser, at most once a day. Instagram walls the box, so it only works from a connection Instagram does not wall. Nothing depends on it. Daily Instagram data comes from `instagram_graph`.
+**Optional manual tool: `browse`.** Not part of the daily run, the install, or the feed's coverage. It reads watched Instagram profiles in a plain, logged-out browser, at most once a day. Instagram walls the box, so it only works from a connection Instagram does not wall. Nothing depends on it. Daily Instagram data comes from the embed pages on the box.
 
 **MCP.** `python3 -m trend_os --root DIR mcp` serves these as tools over stdio. It reads stored data and edits lists and boards. It cannot scrape, post or send. To connect it to Claude Code on the Mac, reading the box:
 
@@ -98,42 +99,6 @@ Reception is measured. Records can only claim "reach" until 90 days of data exis
 - `TREND_OS_CHECK_CMD`: a different model, which prints PASS or FAIL.
 
 Without them each record says `needs_model`.
-
-## Instagram: connect a Meta token
-
-`instagram_graph` uses Meta's Business Discovery API. It reads public **Business and Creator** accounts only. It cannot read personal accounts. Meta does not charge for it. It stays `OFF` until the token file below exists. Jasper does these steps himself.
-
-**What the code does with the token.** It makes one kind of call: `GET /v27.0/{your-ig-user-id}?fields=business_discovery.username(NAME){...}`. It never posts, comments, messages or edits. The token never goes into a command line, a log or a stored record. curl reads it from a private temporary file, which is deleted after each call.
-
-**Decide first which Instagram account to use.** Business Discovery runs as one Instagram professional account, which must be linked to a Facebook Page. That can be the main account or a separate one. The calls only read, but they are made in that account's name.
-
-1. **Instagram professional account.** In the Instagram app: Settings → Account type and tools → Switch to professional account. Business or Creator both work.
-2. **Facebook Page, linked.** Make a Facebook Page if there is none. In the Page's settings → Linked accounts → Instagram, connect the account from step 1.
-3. **Meta app.** At developers.facebook.com → My Apps → Create app. Choose the use case for Instagram with Facebook Login for Business, app type Business. Add the Instagram product with "API setup with Facebook login". Standard Access is enough when only your own account uses the app, so no App Review is needed.
-4. **User token.** Open the Graph API Explorer (developers.facebook.com/tools/explorer). Pick the app, then "User Token". Add these permissions: `instagram_basic`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`. If the Page sits in a Business Manager, also add `ads_read`. Click Generate Access Token and approve.
-5. **Make it last 60 days.** Paste the token into the Access Token Debugger (developers.facebook.com/tools/debug/accesstoken) and click "Extend Access Token". Copy the long-lived token.
-6. **Your Instagram user ID.** In the Explorer, run `me/accounts` and copy the Page's `id`. Then run `{page-id}?fields=instagram_business_account` and copy that `id`. It is all digits.
-7. **Put it on the box.** This writes a root-only file and keeps the token out of shell history. Run the command, paste one line of JSON, press Return, then Ctrl-D:
-
-```bash
-ssh jarvis-box 'install -d -m 700 /etc/trend-os && umask 077 && cat > /etc/trend-os/meta.json'
-```
-
-```json
-{"ig_user_id": "17841400000000000", "access_token": "EAA..."}
-```
-
-8. **Check it.** Expect `instagram_graph: OK`. The check reads Meta's own documented example account, `bluebottle`, and a made-up name that must fail.
-
-```bash
-ssh jarvis-box 'cd /opt/trend-os/app && python3 -m trend_os --root /mnt/data/trend-os/var health' | grep instagram_graph
-```
-
-9. **Choose who to read.** `watch add LIST instagram HANDLE`, up to 30 accounts. Each is one call a day, 20 s apart, at most 40 calls a day.
-
-**Renew every 60 days.** A dead token shows `instagram_graph BLOCKED: Meta refused the token (code 190)`, and the source stops for that day. Repeat steps 4, 5 and 7. To revoke access at any time: Facebook → Settings → Business integrations → remove the app.
-
-**Not yet proven live.** No token existed when this was built. The tests use answers shaped like Meta's documented examples, not recorded live calls. Meta's docs do not give the error code for a missing or personal account. The code reads code 110 with subcode 2207013 as "no such account", and any other unknown code as a changed shape. Confirm both on the first live run, then replace the test fixtures with recorded answers.
 
 ## Deploy
 

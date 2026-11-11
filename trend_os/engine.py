@@ -12,12 +12,11 @@ from pathlib import Path
 from typing import Iterator, Sequence
 
 from .health import probe, safe_fetch
-from .meta_auth import MetaCredentials, Off
 from .records import InvalidRecord, Record, validate
 from .sources.base import Context, Source
 from .sources.browser_pages import BrowserThreads
 from .sources.feeds import AppleCharts, GoogleTrends, RedditRss
-from .sources.instagram_graph import InstagramGraph
+from .sources.instagram_embed import BrowserInstagramProfile, InstagramEmbed
 from .sources.pages import InstagramAudio, TikTokDiscoverUS, XSyndication
 from .sources.publishing import LinkedInPages, SubstackArchive
 from .sources.threads import ThreadsProfiles, ThreadsTags
@@ -26,10 +25,11 @@ from .states import SourceError, State
 from .store import Store
 
 SOURCE_CLASSES = (GoogleTrends, AppleCharts, RedditRss, TikTokDiscoverUS, XSyndication, InstagramAudio, TikTokCreators,
-                  YouTubeShorts, YouTubeSearch, SubstackArchive, LinkedInPages, ThreadsTags, ThreadsProfiles, BrowserThreads)
+                  YouTubeShorts, YouTubeSearch, SubstackArchive, LinkedInPages, ThreadsTags, ThreadsProfiles, BrowserThreads,
+                  InstagramEmbed, BrowserInstagramProfile)
 STOP_STATES = (State.BLOCKED, State.RATE_LIMITED, State.UNREACHABLE)
 PARTIAL_SHARE = 0.25
-ROTATE_PER_RUN = {"instagram_audio": 35}
+ROTATE_PER_RUN = {"instagram_audio": 35, "instagram_embed": 40}
 NO_PROGRESS_LIMIT = 2
 STALE_DAYS = 2
 
@@ -54,18 +54,9 @@ class Gathered:
     records: list[Record] = field(default_factory=list)
 
 
-def build_sources(targets: dict[str, tuple[str, ...]], day: str = "", meta: MetaCredentials | Off | None = None) -> list[Source]:
-    """Sources with too many targets for one day read a rotating slice, so each is still measured every few days.
-    Instagram Graph joins only when Jasper has connected a Meta token."""
-    sources: list[Source] = [cls(rotate(targets.get(cls.name, ()), day, ROTATE_PER_RUN.get(cls.name))) for cls in SOURCE_CLASSES]
-    if isinstance(meta, MetaCredentials):
-        sources.append(InstagramGraph(targets.get(InstagramGraph.name, ()), meta))
-    return sources
-
-
-def off_runs(meta: MetaCredentials | Off | None) -> list[SourceRun]:
-    """A source that is switched off still appears in the report, so its absence is never read as "no trend"."""
-    return [SourceRun(InstagramGraph.name, "OFF", 0, meta.reason)] if isinstance(meta, Off) else []
+def build_sources(targets: dict[str, tuple[str, ...]], day: str = "") -> list[Source]:
+    """Sources with too many targets for one day read a rotating slice, so each is still measured every few days."""
+    return [cls(rotate(targets.get(cls.name, ()), day, ROTATE_PER_RUN.get(cls.name))) for cls in SOURCE_CLASSES]
 
 
 def rotate(targets: tuple[str, ...], day: str, size: int | None) -> tuple[str, ...]:
@@ -188,7 +179,7 @@ def apply_stale(runs: Sequence[SourceRun], last_ok: dict[str, str], day: str) ->
     return out
 
 
-def run_once(root: Path, sources: Sequence[Source], ctx: Context, *, force: bool = False, off: Sequence[SourceRun] = ()) -> dict:
+def run_once(root: Path, sources: Sequence[Source], ctx: Context, *, force: bool = False) -> dict:
     """One full run. Raises RunRefused when a brake applies. Returns the run report."""
     day = ctx.now[:10]
     check_brakes(root, day, force)
@@ -198,7 +189,7 @@ def run_once(root: Path, sources: Sequence[Source], ctx: Context, *, force: bool
     store = Store(root)
     written, refused = store.append(store.stamp_first_seen([r for g in results for r in g.records]))
     last_ok = _last_ok(root)
-    runs = [*apply_stale([g.run for g in results], last_ok, day), *off]
+    runs = apply_stale([g.run for g in results], last_ok, day)
     new_ok = {**last_ok, **{r.name: day for r in runs if r.state == State.OK.value}}
     _write_json(root / "state" / "last_ok.json", new_ok)
     report = {"day": day, "observed_at": ctx.now, "seconds": round(time.monotonic() - started, 1), "written": written,
