@@ -30,6 +30,7 @@ PLATFORM_HOST = {"tiktok": "www.tiktok.com", "youtube": "www.youtube.com", "inst
 FILTERED_RE = re.compile(r"does not pass filter|larger than max-filesize|file is larger")
 SAFE_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 DAY_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+LEFTOVER_SUFFIXES = (".part", ".ytdl", ".temp")  # yt-dlp work files, never a finished video
 REFS_DIR = "refs"
 MANIFEST = "manifest.jsonl"
 
@@ -152,7 +153,7 @@ def _fetch(post: Scored, req: Request, out_dir: Path, limiter: Limiter, runner: 
 
 
 def _saved(post: Scored, lens: str, out_dir: Path, output: str) -> dict:
-    files = sorted(out_dir.glob(f"{post.platform}_{post.item_id}.*"))
+    files = sorted(f for f in out_dir.glob(f"{post.platform}_{post.item_id}.*") if f.suffix not in LEFTOVER_SUFFIXES)
     if files:
         return _row(post, lens, RefState.OK, "", files[0].name, files[0].stat().st_size)
     if FILTERED_RE.search(output.lower()):

@@ -23,9 +23,9 @@ FILTERED = Completed(0, "video does not pass filter (duration<=90), skipping", "
 class WritingRunner(FakeRunner):
     """Stands in for yt-dlp: writes the file the -o template asks for."""
 
-    def __init__(self, failure: Completed | None = None, size: int = 1234, **kw) -> None:
+    def __init__(self, failure: Completed | None = None, size: int = 1234, ext: str = "mp4", **kw) -> None:
         super().__init__({}, **kw)
-        self.failure, self.size = failure, size
+        self.failure, self.size, self.ext = failure, size, ext
 
     def run(self, args, timeout):
         self.calls.append(list(args))
@@ -33,7 +33,7 @@ class WritingRunner(FakeRunner):
             return Completed(0, self.version + "\n", "")
         if self.failure is not None:
             return self.failure
-        out = Path(args[args.index("-o") + 1].replace("%(ext)s", "mp4"))
+        out = Path(args[args.index("-o") + 1].replace("%(ext)s", self.ext))
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(b"x" * self.size)
         return Completed(0, "", "")
@@ -131,6 +131,28 @@ class RefsTests(unittest.TestCase):
         seed(self.root, ("ann", "tiktok"))
         go(self.root, WritingRunner(failure=Completed(0, "", "")))
         self.assertEqual(manifest(self.root)[0]["state"], "SHAPE_CHANGED")
+
+    def test_unsafe_ids_are_skipped_and_write_no_file(self):
+        for bad in ("../x", "a/b"):
+            with self.subTest(item=bad):
+                root = Path(tempfile.mkdtemp())
+                Store(root).append([post(f"p{i}", "ann", 100) for i in range(12)] + [post(bad, "ann", 1000)])
+                (root / "runs").mkdir()
+                (root / "runs" / f"{DAY}.json").write_text(json.dumps({"observed_at": NOW, "sources": []}))
+                runner = WritingRunner()
+                go(root, runner)
+                self.assertEqual([r["state"] for r in manifest(root)], ["SKIPPED"])
+                self.assertEqual(runner.downloads(), [])
+                self.assertEqual([p.name for p in (root / "refs" / DAY).iterdir()], ["manifest.jsonl"])
+
+    def test_leftover_part_files_are_never_the_video(self):
+        for ext in ("mp4.part", "mp4.ytdl"):
+            with self.subTest(ext=ext):
+                root = Path(tempfile.mkdtemp())
+                seed(root, ("ann", "tiktok"))
+                go(root, WritingRunner(ext=ext))
+                row = manifest(root)[0]
+                self.assertEqual((row["state"], row["file"], row["bytes"]), ("SHAPE_CHANGED", "", 0))
 
     def test_limit_above_ten_is_refused(self):
         seed(self.root, ("ann", "tiktok"))
