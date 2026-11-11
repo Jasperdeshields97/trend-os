@@ -28,6 +28,7 @@ POST_URL_RE = re.compile(r"https://www\.instagram\.com/(?:[A-Za-z0-9_.]{1,40}/)?
 CONTEXT_RE = re.compile(r'"contextJSON"\s*:\s*')
 PROFILE_RE = re.compile(r"([\d.,]+[KkMmBb]?) followers\s*•\s*([\d.,]+[KkMmBb]?) posts")
 PROFILE_GONE = "profile may have been removed"
+SITE_NAME = "Instagram"
 MAX_COUNT = 10**12
 KNOWN_DAYS = 40
 MAX_KNOWN = 400
@@ -130,6 +131,9 @@ class BrowserInstagramProfile(BrowserSource):
         text = re.sub(r"\s+", " ", str(page.get("text", "")))
         if PROFILE_GONE in text:
             raise SourceError(State.EMPTY, f"no such public profile: {target}")
+        if not text.replace(SITE_NAME, "").strip():
+            # HTTP 200 with only the site name: Instagram withheld the profile. Seen from the box on 2026-11-11.
+            self._stop(ctx, State.BLOCKED, f"profile embed for {target} came back empty")
         match = PROFILE_RE.search(text)
         counts = [number(group) for group in match.groups()] if match else []
         if not counts or any(value is None for value in counts):

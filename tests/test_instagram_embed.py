@@ -233,6 +233,22 @@ class ProfileEmbedTests(unittest.TestCase):
             BrowserInstagramProfile().fetch(ctx, "natgeo")
         self.assertIs(caught.exception.state, State.BLOCKED)
 
+    def test_empty_page_blocks_and_stops_the_host(self):
+        """What the box saw on 2026-11-11: HTTP 200, the title, and no profile content at all."""
+        for text in ("Instagram", " Instagram\nInstagram ", ""):
+            with self.subTest(text):
+                ctx, _, limiter = make_ctx(runner=FakeRunner({"natgeo": profile_page(text)}))
+                with self.assertRaises(SourceError) as caught:
+                    BrowserInstagramProfile().fetch(ctx, "natgeo")
+                self.assertIs(caught.exception.state, State.BLOCKED)
+                with self.assertRaises(SourceError) as refused:
+                    limiter.acquire("browser:instagram")
+                self.assertIn("stopped for today", refused.exception.detail)
+
+    def test_empty_page_makes_the_probe_blocked_not_ok(self):
+        ctx, _, _ = make_ctx(runner=FakeRunner({"zz91": profile_page(GONE_TEXT), "natgeo": profile_page("Instagram")}))
+        self.assertIs(probe(BrowserInstagramProfile(), ctx).state, State.BLOCKED)
+
     def test_changed_text_is_shape_changed(self):
         ctx, _, _ = make_ctx(runner=FakeRunner({"natgeo": profile_page("natgeo something else")}))
         with self.assertRaises(SourceError) as caught:
