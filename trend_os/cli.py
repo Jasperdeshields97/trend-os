@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import engine, funnel, health, personal, templates, why, watchlist
+from . import engine, enrich, funnel, health, personal, templates, why, watchlist
 from .baseline import score_posts
 from .client import Client
 from .config import Config, ConfigError, load
@@ -22,6 +22,7 @@ from .store import Store
 from .transport import CurlTransport, SubprocessRunner
 
 ANALYSIS_DAYS = 40
+ENRICH_SECONDS = 300
 REPO_CONFIG = Path(__file__).resolve().parent.parent / "config"
 
 
@@ -91,7 +92,7 @@ def build_digest(root: Path, cfg: Config, day: str | None) -> Path:
     records = list(Store(root).read(now, ANALYSIS_DAYS))
     scored = score_posts(records)
     today = [r for r in records if r.observed_at[:10] == day]
-    trends = funnel.tag_records(today, cfg.niche_terms) + funnel.outlier_trends(scored, day)
+    trends = funnel.tag_records(today, cfg.niche_terms) + funnel.outlier_trends(scored, day) + funnel.rising_tags(records, day)
     cands = templates.candidates(scored)
     growth = templates.sound_growth(records)
     ages = {f"{c.kind}:{c.shape}": (now - parse_time(c.first_seen)).total_seconds() / 86400 for c in cands}
@@ -100,18 +101,29 @@ def build_digest(root: Path, cfg: Config, day: str | None) -> Path:
     return write_outputs(root, day, text, trends, cands, [why.to_json(w) for w in reasons])
 
 
+def _enrich(root: Path, cfg: Config) -> dict[str, int] | str:
+    """Saved links are optional work with their own time limit. Failure here cannot cost the day's digest."""
+    try:
+        return enrich.enrich_boards(root, make_context(root, cfg, time.time() + ENRICH_SECONDS))
+    except Exception:  # noqa: BLE001 - the digest must still be written
+        logging.getLogger(__name__).exception("filling saved links failed")
+        return "failed; see the log"
+
+
 def cmd_run(root: Path, cfg: Config, force: bool) -> int:
     ctx = make_context(root, cfg, time.time() + cfg.wall_clock_s)
     try:
         with engine.run_lock(root):
             targets = watchlist.effective_targets(cfg.targets, root)
-            report = engine.run_once(root, engine.build_sources(targets), ctx, force=force)
+            report = engine.run_once(root, engine.build_sources(targets, ctx.now[:10]), ctx, force=force)
+            saved = _enrich(root, cfg)
     except engine.RunRefused as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 3
     for source in report["sources"]:
         print(f"{source['name']}: {source['state']} {source['records']} records - {source['detail']}")
     print(f"written {report['written']}, refused {report['refused']}, {report['seconds']} s")
+    print(f"saved links: {saved}")
     print(build_digest(root, cfg, report["day"]))
     return 0 if all(s["state"] == "OK" for s in report["sources"]) else 2
 

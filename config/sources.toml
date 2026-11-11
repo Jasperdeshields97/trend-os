@@ -9,9 +9,34 @@ wall_clock_s = 900
 [hosts."www.reddit.com"]
 gap_s = 70
 daily_cap = 100
+[hosts."substack"]
+gap_s = 5
+daily_cap = 150
+[hosts."www.linkedin.com"]
+gap_s = 90
+daily_cap = 12
+[hosts."www.threads.com"]
+gap_s = 10
+daily_cap = 80
+[hosts."raw.githubusercontent.com"]
+gap_s = 5
+daily_cap = 10
+[hosts."api.github.com"]
+gap_s = 5
+daily_cap = 10
+[hosts."api.fxtwitter.com"]
+gap_s = 10
+daily_cap = 25
+# Instagram's audio pages redirected to a login wall after 39 reads at a 2 s pace, so a run reads fewer, slower.
+[hosts."browser:threads"]
+gap_s = 45
+daily_cap = 15
+[hosts."browser:instagram"]
+gap_s = 45
+daily_cap = 45
 [hosts."www.instagram.com"]
-gap_s = 2
-daily_cap = 400
+gap_s = 12
+daily_cap = 50
 [hosts."www.tiktok.com"]
 gap_s = 5
 daily_cap = 200
@@ -32,7 +57,13 @@ daily_cap = 20
 [targets]
 google_trends = ["US"]
 apple_charts = ["us"]
-tiktok_discover = ["list"]
+tiktok_discover_us = ["discover-list-us.json"]
+substack_archive = ["www.lennysnewsletter.com", "www.generalist.com", "www.noahpinion.blog"]
+linkedin_pages = ["company/whoop", "company/peloton"]
+threads_tags = ["fitness", "gym", "workout", "health", "wellness", "running", "nutrition"]
+threads_profiles = ["zuck"]
+browser_threads = ["zuck", "mosseri"]
+browser_instagram = []
 reddit_rss = ["Fitness", "bodybuilding", "naturalbodybuilding", "Supplements", "NewTubers"]
 x_syndication = ["hubermanlab"]
 tiktok_creators = ["tiktok", "sam_sulek", "gregdoucette", "bitterbuilds", "kevinhortn"]

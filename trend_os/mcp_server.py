@@ -25,10 +25,11 @@ FEED_PROPS: dict[str, dict] = dict(text=STR, platforms={"type": "array", "items"
 WATCH_PROPS = dict(list_name=STR, platform=STR, handle=STR)
 TOOLS: dict[str, tuple[str, dict]] = {
     "trend_outliers": ("Posts ranked by how far each beat its creator's median. Filter by text (quotes for an exact phrase), platforms "
-                       "(tiktok, youtube, x), min_ratio, tier (1k-20k, 20k-100k, 100k-1m, 1m-8m, 8m+), lens (surge, underdog, fast_start, "
+                       "(tiktok, youtube, x, substack, linkedin), min_ratio, tier (1k-20k, 20k-100k, 100k-1m, 1m-8m, 8m+), lens (surge, underdog, fast_start, "
                        "long_runner), list_name, creator, since_days. Check status: 'unknown' means a source failed, not that nothing exists.",
                        _schema([], **FEED_PROPS)),
     "trend_coverage": ("Which sources the last run actually read.", _schema([])),
+    "trend_threads": ("Latest Threads tag and profile counts. Threads shows no post lists logged out.", _schema([])),
     "trend_watch_list": ("Show all creator lists.", _schema([])),
     "trend_watch_add": ("Add a creator to a named list. The next daily run gathers them.", _schema(["list_name", "platform", "handle"], **WATCH_PROPS)),
     "trend_watch_remove": ("Remove a creator from a named list.", _schema(["list_name", "platform", "handle"], **WATCH_PROPS)),
@@ -50,6 +51,7 @@ def _handlers(root: Path) -> dict[str, Callable[[dict], Any]]:
     return {
         "trend_outliers": lambda a: feed.search(root, _query(a)),
         "trend_coverage": lambda a: feed.latest_report(root) or {"status": "unknown", "coverage": "No run report exists."},
+        "trend_threads": lambda a: feed.threads_counts(root),
         "trend_watch_list": lambda a: watchlist.load(root),
         "trend_watch_add": lambda a: watchlist.add(root, a["list_name"], a["platform"], a["handle"]),
         "trend_watch_remove": lambda a: watchlist.remove(root, a["list_name"], a["platform"], a["handle"]),

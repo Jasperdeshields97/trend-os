@@ -6,7 +6,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-KINDS = frozenset({"post", "sound", "tag", "query"})
+KINDS = frozenset({"post", "sound", "tag", "query", "profile"})
 TEXT_MAX = 2000
 SAFE_URL_RE = re.compile(r'https://[^\s<>"`]+')
 

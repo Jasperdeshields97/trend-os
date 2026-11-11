@@ -1,0 +1,19 @@
+[Unit]
+Description=Trend OS save door (tailnet only, stores links, never fetches them)
+Wants=network-online.target tailscaled.service
+After=network-online.target tailscaled.service
+
+[Service]
+WorkingDirectory=/opt/trend-os/app
+ExecStart=/usr/bin/python3 -m trend_os --root /mnt/data/trend-os/var door serve --host 100.94.214.125 --port 8787
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/mnt/data/trend-os/var
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

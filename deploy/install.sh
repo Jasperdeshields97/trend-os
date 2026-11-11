@@ -26,10 +26,10 @@ fi
 
 mkdir -p /opt/trend-os/app "$DATA"
 cp -R "$SRC/trend_os" "$SRC/config" /opt/trend-os/app/
-cp "$SRC/deploy/trend-os.service" "$SRC/deploy/trend-os.timer" /etc/systemd/system/
+cp "$SRC/deploy/trend-os.service" "$SRC/deploy/trend-os.timer" "$SRC/deploy/trend-os-save.service" /etc/systemd/system/
 
 cd /opt/trend-os/app
 python3 -m trend_os --root "$DATA" selftest
 systemctl daemon-reload
-systemctl enable --now trend-os.timer
+systemctl enable --now trend-os.timer trend-os-save.service
 systemctl list-timers trend-os.timer --no-pager

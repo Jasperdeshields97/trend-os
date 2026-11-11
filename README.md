@@ -44,11 +44,23 @@ Every answer has a `status`. `no_match` means every relevant source and creator 
 
 **Boards.** `board create swipe`, then `board save swipe URL --section Hooks`. A post the engine has scored keeps its creator, numbers and ratio. `board hooks swipe` lists opening lines, strongest first.
 
+**Save door.** `door serve` runs a small token-protected endpoint, bound only to loopback or the tailnet, that adds any link to a board. It stores links and never fetches what it is given. `door bookmarklet --host 100.94.214.125` prints a browser bookmarklet. On an iPhone, make a Shortcut that accepts shared URLs and POSTs `{"token": "...", "url": "..."}` as JSON to `http://100.94.214.125:8787/save`. The daily run then fills saved X, Threads, LinkedIn and Instagram links from their public pages.
+
+**Your own exports.** `import path/to/like.js` or `import saved_posts.json` adds links from an X archive or an Instagram data download. The importer was written from the documented file shapes, and has not yet seen a real export. If it finds no links it says so.
+
+**Instagram browse.** Instagram walls the box, so this runs from the Mac: `TREND_OS_BROWSER=agent-browser python3 -m trend_os --root DIR browse`. It reads up to 3 watched profiles a day, slowly. Copy its `data/browser_instagram` folder and `state/browse_report.json` to the box to include them in the feed.
+
 **MCP.** `python3 -m trend_os --root DIR mcp` serves these as tools over stdio. It reads stored data and edits lists and boards. It cannot scrape, post or send. To connect it to Claude Code on the Mac, reading the box:
 
 ```bash
 claude mcp add trend-os -- ssh jarvis-box "cd /opt/trend-os/app && python3 -m trend_os --root /mnt/data/trend-os/var mcp"
 ```
+
+| `substack_archive` | Likes, comments, restacks and date per post |
+| `linkedin_pages` | About 10 posts per public company page, with likes and dates |
+| `threads_tags`, `threads_profiles` | Tag volume, follower and thread counts |
+| `browser_threads` | About 5 recent posts per profile with likes, read in a plain browser |
+| `browser_instagram` | Profile size and recent posts with likes. Runs from a home connection, with `browse` |
 
 ## What it writes
 

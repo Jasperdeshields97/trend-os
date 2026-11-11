@@ -20,7 +20,8 @@ STALE_RUN_DAYS = 2
 TIERS = {"1k-20k": (1_000, 20_000), "20k-100k": (20_000, 100_000), "100k-1m": (100_000, 1_000_000),
          "1m-8m": (1_000_000, 8_000_000), "8m+": (8_000_000, float("inf"))}
 SORTS = ("outlier", "value", "recent")
-PLATFORM_SOURCE = {"tiktok": "tiktok_creators", "youtube": "youtube_shorts", "x": "x_syndication"}
+PLATFORM_SOURCE = {"tiktok": "tiktok_creators", "youtube": "youtube_shorts", "x": "x_syndication", "substack": "substack_archive",
+                   "linkedin": "linkedin_pages", "threads": "browser_threads", "instagram": "browser_instagram"}
 DAY_S = 86400
 
 
@@ -145,7 +146,28 @@ def filter_posts(posts: Sequence[Scored], query: Query, now: float, listed: set[
 
 def latest_report(root: Path) -> dict | None:
     paths = sorted((root / "runs").glob("*.json"))
-    return json.loads(paths[-1].read_text(encoding="utf-8")) if paths else None
+    report = json.loads(paths[-1].read_text(encoding="utf-8")) if paths else None
+    return None if report is None else {**report, "sources": [*report["sources"], *_browse_rows(root, report)]}
+
+
+def _browse_rows(root: Path, report: dict) -> list[dict]:
+    """The separate Instagram run, marked stale if old, and marked NOT RUN if creators are watched but it never ran."""
+    try:
+        browse = json.loads((root / "state" / "browse_report.json").read_text(encoding="utf-8"))
+        rows, observed = browse["sources"], browse.get("observed_at", "")
+    except (OSError, ValueError, KeyError, TypeError):
+        return [{"name": PLATFORM_SOURCE["instagram"], "state": "NOT RUN"}] if _watches_instagram(root) else []
+    if not observed:
+        return rows
+    age = (parse_time(report["observed_at"]).timestamp() - parse_time(observed).timestamp()) / DAY_S
+    return [{**row, "state": "STALE"} for row in rows] if age > STALE_RUN_DAYS else rows
+
+
+def _watches_instagram(root: Path) -> bool:
+    try:
+        return any(isinstance(m, dict) and m.get("platform") == "instagram" for rows in watchlist.load(root).values() for m in rows)
+    except watchlist.WatchError:
+        return False
 
 
 def coverage(report: dict | None, platforms: Sequence[str], now: float) -> tuple[bool, str]:
@@ -154,7 +176,7 @@ def coverage(report: dict | None, platforms: Sequence[str], now: float) -> tuple
         return False, "No run report exists, so coverage is unknown."
     age = (now - parse_time(report["observed_at"]).timestamp()) / DAY_S
     states = {s["name"]: s["state"] for s in report["sources"]}
-    wanted = list(platforms) or list(PLATFORM_SOURCE)
+    wanted = list(platforms) or [p for p, source in PLATFORM_SOURCE.items() if source in states]
     failed = [f"{p} ({states.get(PLATFORM_SOURCE[p], 'NOT RUN')})" for p in wanted if states.get(PLATFORM_SOURCE[p]) != "OK"]
     stale = age > STALE_RUN_DAYS
     parts = [f"Last run {report['observed_at'][:10]}."]
@@ -213,6 +235,18 @@ def undetermined(scored: Sequence[Scored], query: Query, now: float, listed: set
              and ((needs_audience and p.followers is None) or (needs_date and p.posted_ts is None))]
     missing = "audience size" if needs_audience else "post date"
     return [f"{len(blind)} posts have no {missing}, so this filter could not test them."] if blind else []
+
+
+def threads_counts(root: Path) -> dict:
+    """Newest Threads tag and profile counts, with coverage."""
+    when = dt.datetime.now(dt.timezone.utc)
+    report = latest_report(root)
+    states = {s["name"]: s["state"] for s in report["sources"]} if report else {}
+    latest: dict[str, dict] = {}
+    for r in sorted(Store(root).read(when, ANALYSIS_DAYS), key=lambda r: r.observed_at):
+        if r.source in ("threads_tags", "threads_profiles"):
+            latest[r.key] = {"kind": r.kind, "url": r.url, "scraped_text": r.text, "metrics": r.metrics, "seen": r.observed_at[:10]}
+    return {"tags_state": states.get("threads_tags", "NOT RUN"), "profiles_state": states.get("threads_profiles", "NOT RUN"), "items": list(latest.values())}
 
 
 def as_row(post: Scored) -> dict:

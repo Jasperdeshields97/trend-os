@@ -10,6 +10,8 @@ from .records import Record, parse_time
 
 WINDOW = 30
 MIN_BASELINE = 12
+# Public pages show few posts (LinkedIn about 10, Threads about 5, Instagram 12), so 12 others could never be reached there.
+MIN_BASELINE_BY_PLATFORM = {"linkedin": 6, "threads": 4, "instagram": 5}
 MIN_SPAN_HOURS = 12
 MIN_BASELINE_AGE_S = 72 * 3600
 SCORE_METRICS = ("views", "likes")
@@ -80,7 +82,7 @@ def _score_one(rows: list[Record], others: list[list[Record]]) -> list[Scored]:
     observed = parse_time(latest.observed_at).timestamp()
     usable = [o[-1] for o in others if metric in o[-1].metrics and _old_enough(o[-1], observed)]
     values = [r.metrics[metric] for r in usable[:WINDOW]]
-    if len(values) < MIN_BASELINE:
+    if len(values) < MIN_BASELINE_BY_PLATFORM.get(latest.platform, MIN_BASELINE):
         return []
     median = statistics.median(values)
     if median <= 0:

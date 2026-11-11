@@ -22,3 +22,15 @@ class SourceError(Exception):
         super().__init__(f"{state.value}: {detail}")
         self.state = state
         self.detail = detail
+
+
+class PartialRead(SourceError):
+    """Stopped part-way. The records read before the stop are kept, and the failure still counts."""
+
+    def __init__(self, state: State, detail: str, records: list) -> None:
+        super().__init__(state, detail)
+        self.records = records
+
+
+class LimiterRefused(SourceError):
+    """Our own budget said no before any request was made, so the target is not at fault."""

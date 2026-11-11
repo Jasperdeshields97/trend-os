@@ -14,16 +14,20 @@ from typing import Iterator, Sequence
 from .health import probe, safe_fetch
 from .records import InvalidRecord, Record, validate
 from .sources.base import Context, Source
+from .sources.browser_pages import BrowserThreads
 from .sources.feeds import AppleCharts, GoogleTrends, RedditRss
-from .sources.pages import InstagramAudio, TikTokDiscover, XSyndication
+from .sources.pages import InstagramAudio, TikTokDiscoverUS, XSyndication
+from .sources.publishing import LinkedInPages, SubstackArchive
+from .sources.threads import ThreadsProfiles, ThreadsTags
 from .sources.video import TikTokCreators, YouTubeSearch, YouTubeShorts
 from .states import SourceError, State
 from .store import Store
 
-SOURCE_CLASSES = (GoogleTrends, AppleCharts, RedditRss, TikTokDiscover, XSyndication, InstagramAudio, TikTokCreators,
-                  YouTubeShorts, YouTubeSearch)
+SOURCE_CLASSES = (GoogleTrends, AppleCharts, RedditRss, TikTokDiscoverUS, XSyndication, InstagramAudio, TikTokCreators,
+                  YouTubeShorts, YouTubeSearch, SubstackArchive, LinkedInPages, ThreadsTags, ThreadsProfiles, BrowserThreads)
 STOP_STATES = (State.BLOCKED, State.RATE_LIMITED, State.UNREACHABLE)
 PARTIAL_SHARE = 0.25
+ROTATE_PER_RUN = {"instagram_audio": 35}
 NO_PROGRESS_LIMIT = 2
 STALE_DAYS = 2
 
@@ -48,8 +52,16 @@ class Gathered:
     records: list[Record] = field(default_factory=list)
 
 
-def build_sources(targets: dict[str, tuple[str, ...]]) -> list[Source]:
-    return [cls(targets.get(cls.name, ())) for cls in SOURCE_CLASSES]
+def build_sources(targets: dict[str, tuple[str, ...]], day: str = "") -> list[Source]:
+    """Sources with too many targets for one day read a rotating slice, so each is still measured every few days."""
+    return [cls(rotate(targets.get(cls.name, ()), day, ROTATE_PER_RUN.get(cls.name))) for cls in SOURCE_CLASSES]
+
+
+def rotate(targets: tuple[str, ...], day: str, size: int | None) -> tuple[str, ...]:
+    if size is None or len(targets) <= size or not day:
+        return targets
+    start = (dt.date.fromisoformat(day).toordinal() * size) % len(targets)
+    return tuple(targets[(start + i) % len(targets)] for i in range(size))
 
 
 def gather(source: Source, ctx: Context) -> Gathered:
@@ -62,8 +74,12 @@ def gather(source: Source, ctx: Context) -> Gathered:
     stopped: SourceError | None = None
     for target in source.targets:
         try:
-            records.extend(safe_fetch(source, ctx, target))
+            rows = safe_fetch(source, ctx, target)
+            records.extend(rows)
+            if not rows:
+                failed.append((target, State.EMPTY))
         except SourceError as exc:
+            records.extend(getattr(exc, "records", []))
             failed.append((target, exc.state))
             if exc.state in STOP_STATES:
                 stopped = exc

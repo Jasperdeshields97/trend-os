@@ -1,0 +1,1 @@
+window.YTD.like.part0 = [{"like":{"tweetId":"20","fullText":"x","expandedUrl":"https://twitter.com/i/web/status/20"}},{"like":{"tweetId":"21"}}]

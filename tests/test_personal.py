@@ -30,8 +30,8 @@ def seeded(root: Path, states=("OK", "OK", "OK"), creator="c") -> None:
     """Thirteen scored posts on disk and a run report."""
     rows = [post(f"p{i}", creator, 100) for i in range(12)] + [post("big", creator, 1000, text="The big hook here")]
     Store(root).append(rows)
-    names = ("tiktok_creators", "youtube_shorts", "x_syndication")
-    report = {"observed_at": NOW, "sources": [{"name": n, "state": s} for n, s in zip(names, states)]}
+    names = ("tiktok_creators", "youtube_shorts", "x_syndication", "substack_archive", "linkedin_pages")
+    report = {"observed_at": NOW, "sources": [{"name": n, "state": s} for n, s in zip(names, (*states, "OK", "OK"))]}
     (root / "runs").mkdir(parents=True)
     (root / "runs" / "2026-11-10.json").write_text(json.dumps(report))
 
@@ -137,7 +137,7 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(data["gym"], [{"platform": "tiktok", "handle": "Sam"}])
 
     def test_bad_input_refused(self):
-        for args in (("BAD NAME", "tiktok", "a"), ("gym", "myspace", "a"), ("gym", "tiktok", "../etc"), ("gym", "tiktok", "-x y")):
+        for args in (("BAD NAME", "tiktok", "a"), ("gym", "orkut", "a"), ("gym", "tiktok", "../etc"), ("gym", "tiktok", "-x y")):
             with self.assertRaises(watchlist.WatchError, msg=args):
                 watchlist.add(self.root, *args)
 
@@ -347,7 +347,8 @@ class PersonalReviewRegressions(unittest.TestCase):
 
     def _report_with_failure(self, target):
         report = {"observed_at": NOW, "sources": [{"name": "tiktok_creators", "state": "OK", "failed_targets": [target]},
-                                                  {"name": "youtube_shorts", "state": "OK"}, {"name": "x_syndication", "state": "OK"}]}
+                                                  {"name": "youtube_shorts", "state": "OK"}, {"name": "x_syndication", "state": "OK"},
+                                                  {"name": "substack_archive", "state": "OK"}, {"name": "linkedin_pages", "state": "OK"}]}
         (self.root / "runs" / "2026-11-10.json").write_text(json.dumps(report))
 
     def test_failed_creator_is_not_no_match(self):

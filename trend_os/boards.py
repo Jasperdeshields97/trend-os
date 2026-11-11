@@ -137,6 +137,33 @@ def save(root: Path, slug: str, url: str, section: str = "", note: str = "", now
         return item
 
 
+def save_many(root: Path, slug: str, urls: list[str], section: str = "") -> dict[str, int]:
+    """Add many links under one lock, creating the board if needed. Links already there are left alone."""
+    if section and not SECTION_RE.fullmatch(section):
+        raise BoardError("a section is a short plain name")
+    when = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+    path = _path(root, slug)
+    with _locked(root):
+        board: dict = _read(path, slug) if path.exists() else {"slug": slug, "title": slug, "items": []}
+        seen = {canonical(i["url"]) for i in board["items"]}
+        fresh: list[dict] = []
+        for url in urls:
+            if len(url) <= URL_MAX and SAFE_URL_RE.fullmatch(url) and canonical(url) not in seen and len(board["items"]) + len(fresh) < MAX_ITEMS:
+                seen.add(canonical(url))
+                fresh.append({"id": uuid.uuid4().hex[:10], "url": url, "section": section, "note": "", "saved_at": when, "stats": None})
+        _write(path, {**board, "items": [*board["items"], *fresh]})
+    return {"added": len(fresh), "skipped": len(urls) - len(fresh)}
+
+
+def set_page(root: Path, slug: str, item_id: str, page: dict | None) -> None:
+    """Record what a saved link's public page showed. None records a failed try."""
+    path = _path(root, slug)
+    with _locked(root):
+        board = _read(path, slug)
+        items = [{**i, "page": page, "page_tries": i.get("page_tries", 0) + 1} if i["id"] == item_id else i for i in board["items"]]
+        _write(path, {**board, "items": items})
+
+
 def show(root: Path, slug: str, section: str = "") -> dict:
     board = _read(_path(root, slug), slug)
     items = [i for i in board["items"] if not section or i["section"] == section]
@@ -157,8 +184,16 @@ def remove_item(root: Path, slug: str, item_id: str) -> dict:
 
 def hook_bank(root: Path, slug: str, section: str = "") -> list[dict]:
     """The opening line of each saved post that has one, strongest breakout first."""
-    items = [i for i in show(root, slug, section)["items"]
-             if i.get("stats") and i["stats"]["scraped_text"]]
-    ranked = sorted(items, key=lambda i: i["stats"]["ratio"], reverse=True)
-    return [{"scraped_hook": re.split(r"(?<=[.!?\n])\s", i["stats"]["scraped_text"], maxsplit=1)[0][:HOOK_CHARS],
-             "ratio": i["stats"]["ratio"], "creator": i["stats"]["creator"], "url": i["url"]} for i in ranked]
+    rows = [row for row in map(_hook_row, show(root, slug, section)["items"]) if row]
+    return sorted(rows, key=lambda r: r["ratio"] if r["ratio"] is not None else -1, reverse=True)
+
+
+def _hook_row(item: dict) -> dict | None:
+    """A hook from scored stats, or from a saved link's public page. Saved-page hooks have no ratio."""
+    stats, page = item.get("stats"), item.get("page")
+    source = stats if stats else page if isinstance(page, dict) else None
+    if not source or not isinstance(source.get("scraped_text"), str) or not source["scraped_text"]:
+        return None
+    text = source["scraped_text"]
+    return {"scraped_hook": re.split(r"(?<=[.!?\n])\s", text, maxsplit=1)[0][:HOOK_CHARS], "ratio": stats["ratio"] if stats else None,
+            "creator": str(source.get("creator", "")), "url": item["url"]}

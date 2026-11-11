@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterator
 
-from .states import SourceError, State
+from .states import LimiterRefused, SourceError, State
 
 
 @dataclass(frozen=True)
@@ -77,7 +77,7 @@ class Limiter:
             wait = self._last.get(host, float("-inf")) + rule.gap_s - self._clock()
             if wait > 0:
                 if self._deadline is not None and self._clock() + wait > self._deadline:
-                    raise SourceError(State.UNREACHABLE, "run deadline reached")
+                    raise LimiterRefused(State.UNREACHABLE, "run deadline reached")
                 self._sleep(wait)
                 self._check_allowed(host, rule)
             self._spend(host)
@@ -88,14 +88,14 @@ class Limiter:
 
     def _check_allowed(self, host: str, rule: HostRule) -> None:
         if self._deadline is not None and self._clock() >= self._deadline:
-            raise SourceError(State.UNREACHABLE, "run deadline reached")
+            raise LimiterRefused(State.UNREACHABLE, "run deadline reached")
         if host in self.parked():
-            raise SourceError(State.BLOCKED, f"{host} is parked after two blocked days")
+            raise LimiterRefused(State.BLOCKED, f"{host} is parked after two blocked days")
         entry = self._read(self._path(self._day())).get(host, {})
         if entry.get("stopped"):
-            raise SourceError(State(entry["stopped"]), f"{host} stopped for today")
+            raise LimiterRefused(State(entry["stopped"]), f"{host} stopped for today")
         if entry.get("count", 0) >= rule.daily_cap:
-            raise SourceError(State.RATE_LIMITED, f"{host} reached its daily cap of {rule.daily_cap}")
+            raise LimiterRefused(State.RATE_LIMITED, f"{host} reached its daily cap of {rule.daily_cap}")
 
     def _spend(self, host: str) -> None:
         with self._file_lock:

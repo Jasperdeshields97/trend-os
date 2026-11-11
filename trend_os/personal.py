@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 
-from . import boards, feed, mcp_server, watchlist
+from . import boards, browse, feed, importers, mcp_server, save_door, watchlist
 
-COMMANDS = frozenset({"feed", "watch", "board", "mcp"})
+COMMANDS = frozenset({"feed", "watch", "board", "mcp", "import", "door", "browse"})
 
 
 def register(sub: argparse._SubParsersAction) -> None:
@@ -33,6 +34,15 @@ def register(sub: argparse._SubParsersAction) -> None:
     b.add_argument("--section", default="")
     b.add_argument("--note", default="")
     sub.add_parser("mcp", help="serve the MCP tools on stdio")
+    sub.add_parser("browse", help="read watched Instagram profiles in a plain browser, from a home connection")
+    i = sub.add_parser("import", help="add links from a file you exported yourself")
+    i.add_argument("path", type=Path)
+    i.add_argument("--board", default=save_door.INBOX)
+    i.add_argument("--section", default="Imported")
+    d = sub.add_parser("door", help="the save door")
+    d.add_argument("action", choices=("serve", "bookmarklet"))
+    d.add_argument("--host", default="127.0.0.1")
+    d.add_argument("--port", type=int, default=8787)
 
 
 def _print(data: object) -> int:
@@ -65,4 +75,18 @@ def _board(args: argparse.Namespace) -> int:
 def dispatch(args: argparse.Namespace) -> int:
     if args.cmd == "mcp":
         return mcp_server.serve(args.root)
-    return {"feed": _feed, "watch": _watch, "board": _board}[args.cmd](args)
+    if args.cmd == "browse":
+        return browse.run(args.root, args.config)
+    return {"feed": _feed, "watch": _watch, "board": _board, "import": _import, "door": _door}[args.cmd](args)
+
+
+def _import(args: argparse.Namespace) -> int:
+    return _print(importers.import_file(args.root, args.path, args.board, args.section))
+
+
+def _door(args: argparse.Namespace) -> int:
+    save_door.check_host(args.host)  # raises DoorError, a ValueError the command line reports
+    if args.action == "serve":
+        return save_door.serve(args.root, args.host, args.port)
+    print(save_door.bookmarklet(f"http://{args.host}:{args.port}", save_door.load_token(args.root)))
+    return 0
