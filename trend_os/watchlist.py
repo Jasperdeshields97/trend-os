@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import Any, Iterator
 
 SOURCE_FOR = {"tiktok": "tiktok_creators", "youtube": "youtube_shorts", "x": "x_syndication", "substack": "substack_archive",
-              "linkedin": "linkedin_pages", "threads": "browser_threads", "instagram": "browser_instagram"}
+              "linkedin": "linkedin_pages", "threads": "browser_threads", "instagram": "instagram_graph"}
 # X allows only a few calls per run, all used by its probes and one configured account, so it cannot carry watched accounts.
-MAX_PER_PLATFORM = {"tiktok": 15, "youtube": 15, "x": 0, "substack": 30, "linkedin": 4, "threads": 15, "instagram": 12}
+MAX_PER_PLATFORM = {"tiktok": 15, "youtube": 15, "x": 0, "substack": 30, "linkedin": 4, "threads": 15, "instagram": 30}
 HANDLE_RES = {"tiktok": re.compile(r"[A-Za-z0-9_.]{1,40}"), "youtube": re.compile(r"[A-Za-z0-9_.-]{1,40}"),
               "x": re.compile(r"[A-Za-z0-9_]{1,30}"), "substack": re.compile(r"[a-z0-9][a-z0-9.-]{0,80}\.[a-z]{2,}"),
               "linkedin": re.compile(r"(company|in)/[A-Za-z0-9_%-]{1,100}"), "threads": re.compile(r"[A-Za-z0-9_.]{1,40}"), "instagram": re.compile(r"[A-Za-z0-9_.]{1,30}")}

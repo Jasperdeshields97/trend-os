@@ -1,4 +1,10 @@
-"""The Instagram browser run. It runs from a home connection, because Instagram walls the box. One run a day."""
+"""OPTIONAL MANUAL TOOL. Not part of the daily run, the feed's coverage or the box install.
+
+Reads watched Instagram profiles in a plain, logged-out browser, at most once a day. Instagram walls the box, so it only
+works from a connection Instagram does not wall. The daily engine never depends on it: Instagram in the daily run comes
+from Meta's Graph API (sources/instagram_graph.py). Records it writes land in data/browser_instagram and are scored
+like any other, but its result is never counted as coverage.
+"""
 from __future__ import annotations
 
 import datetime as dt
@@ -13,6 +19,7 @@ from .config import load
 from .limiter import Limiter
 from .sources.base import Context
 from .sources.browser_pages import BrowserInstagram
+from .sources.instagram_graph import InstagramGraph
 from .store import Store
 from .transport import CurlTransport, SubprocessRunner
 
@@ -40,7 +47,7 @@ def run(root: Path, config_dir: Path) -> int:
         return 3
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps({"day": now[:10], "observed_at": now, "sources": [{"name": BrowserInstagram.name, "state": "UNREACHABLE", "detail": "run did not finish"}]}), encoding="utf-8")
-    targets = watchlist.effective_targets(cfg.targets, root).get(BrowserInstagram.name, ())
+    targets = watchlist.effective_targets(cfg.targets, root).get(InstagramGraph.name, ())
     source = BrowserInstagram(engine.rotate(targets, now[:10], PER_RUN))
     limiter = Limiter(root / "state", cfg.rules, deadline=time.time() + WALL_CLOCK_S)
     ctx = Context(Client(CurlTransport(), limiter), SubprocessRunner(), now)

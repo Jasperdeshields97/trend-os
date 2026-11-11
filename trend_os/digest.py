@@ -12,9 +12,10 @@ from .templates import Candidate, SoundGrowth
 NOTE_MAX = 1000
 MAX_PER_STAGE = 15
 MAX_BROAD = 5
-KNOWN_LIMITS = ("Known limits, every day: X reads named accounts only, with no search. Instagram gives song counts from the box. "
+KNOWN_LIMITS = ("Known limits, every day: X reads named accounts only, with no search. Instagram gives song counts from public pages, "
+                "and posts only through Meta's API for Business and Creator accounts, once a token is connected. "
                 "Threads gives about 5 posts per profile, and tag and profile counts. LinkedIn gives about 10 posts per public page. "
-                "Instagram posts need the browse step from a home connection. Anything else arrives through the save door.")
+                "Anything else arrives through the save door.")
 TITLES = {TOP: "Top: spreading", MIDDLE: "Middle: learning and comparing", BOTTOM: "Bottom: close to buying"}
 
 

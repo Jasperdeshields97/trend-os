@@ -31,6 +31,11 @@ daily_cap = 25
 [hosts."browser:threads"]
 gap_s = 45
 daily_cap = 15
+# Meta Graph API. Business Discovery falls under Meta's platform rate limit; this stays far below it.
+[hosts."graph.facebook.com"]
+gap_s = 20
+daily_cap = 40
+# Used only by the optional manual `browse` command.
 [hosts."browser:instagram"]
 gap_s = 45
 daily_cap = 45
@@ -63,7 +68,8 @@ linkedin_pages = ["company/whoop", "company/peloton"]
 threads_tags = ["fitness", "gym", "workout", "health", "wellness", "running", "nutrition"]
 threads_profiles = ["zuck"]
 browser_threads = ["zuck", "mosseri"]
-browser_instagram = []
+# Business and Creator accounts read through Meta's API. Off until a token file exists; see the README.
+instagram_graph = []
 reddit_rss = ["Fitness", "bodybuilding", "naturalbodybuilding", "Supplements", "NewTubers"]
 x_syndication = ["hubermanlab"]
 tiktok_creators = ["tiktok", "sam_sulek", "gregdoucette", "bitterbuilds", "kevinhortn"]

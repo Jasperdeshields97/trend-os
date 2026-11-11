@@ -34,7 +34,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     b.add_argument("--section", default="")
     b.add_argument("--note", default="")
     sub.add_parser("mcp", help="serve the MCP tools on stdio")
-    sub.add_parser("browse", help="read watched Instagram profiles in a plain browser, from a home connection")
+    sub.add_parser("browse", help="OPTIONAL, MANUAL: read watched Instagram profiles in a plain browser. Not part of the daily run")
     i = sub.add_parser("import", help="add links from a file you exported yourself")
     i.add_argument("path", type=Path)
     i.add_argument("--board", default=save_door.INBOX)

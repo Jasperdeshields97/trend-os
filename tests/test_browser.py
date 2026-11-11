@@ -245,15 +245,10 @@ class BrowseRunTests(unittest.TestCase):
             (root / "state" / "browse_report.json").write_text(browse_report)
         return root
 
-    def test_old_browse_reads_stale(self):
-        root = self._root(json.dumps({"observed_at": "2026-11-01T12:00:00+00:00", "sources": [{"name": "browser_instagram", "state": "OK"}]}))
-        self.assertEqual(feed.latest_report(root)["sources"][0]["state"], "STALE")
-
-    def test_watched_but_never_browsed_is_listed(self):
-        from trend_os import watchlist
-        root = self._root()
-        watchlist.add(root, "w", "instagram", "someone")
-        self.assertEqual(feed.latest_report(root)["sources"][0], {"name": "browser_instagram", "state": "NOT RUN"})
+    def test_browse_report_is_not_coverage(self):
+        """The manual browse tool is outside the daily design: its marker never enters the run report."""
+        root = self._root(json.dumps({"observed_at": "2026-11-10T12:00:00+00:00", "sources": [{"name": "browser_instagram", "state": "OK"}]}))
+        self.assertEqual(feed.latest_report(root)["sources"], [])
 
     def test_corrupt_marker_fails_closed(self):
         root = self._root("{bad")
@@ -267,16 +262,17 @@ class BrowseRunTests(unittest.TestCase):
         (root / "state" / "browse_report.json").write_text(json.dumps({"day": today, "sources": []}))
         self.assertEqual(browse.run(root, Path(__file__).parent.parent / "config"), 3)
 
-    def test_failed_browse_shows_in_coverage(self):
+    def test_instagram_off_shows_when_asked_for(self):
+        import datetime as dt
         root = Path(tempfile.mkdtemp())
         (root / "runs").mkdir()
-        (root / "state").mkdir()
-        (root / "runs" / "2026-11-10.json").write_text(json.dumps({"observed_at": "2026-11-10T12:00:00+00:00", "sources": []}))
-        (root / "state" / "browse_report.json").write_text(json.dumps({"sources": [{"name": "browser_instagram", "state": "BLOCKED"}]}))
-        import datetime as dt
-        result = feed.search(root, feed.Query(platforms=("instagram",)), dt.datetime.fromisoformat("2026-11-10T12:00:00+00:00").timestamp())
-        self.assertEqual(result["status"], "unknown")
-        self.assertIn("instagram (BLOCKED)", result["coverage"])
+        report = {"observed_at": "2026-11-10T12:00:00+00:00", "sources": [{"name": "instagram_graph", "state": "OFF"}, {"name": "tiktok_creators", "state": "OK"}]}
+        (root / "runs" / "2026-11-10.json").write_text(json.dumps(report))
+        now = dt.datetime.fromisoformat("2026-11-10T12:00:00+00:00").timestamp()
+        asked = feed.search(root, feed.Query(platforms=("instagram",)), now)
+        self.assertEqual(asked["status"], "unknown")
+        self.assertIn("instagram (OFF)", asked["coverage"])
+        self.assertNotIn("instagram", feed.search(root, feed.Query(), now)["coverage"])
 
     def test_never_browsed_is_not_no_match(self):
         root = Path(tempfile.mkdtemp())

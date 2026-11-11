@@ -166,7 +166,7 @@ class BrowserThreads(BrowserSource):
 
 
 class BrowserInstagram(BrowserSource):
-    """Profile size and recent posts. Instagram walls the box, so this runs from a home connection with `browse`."""
+    """Profile size and recent posts. Used only by the optional manual `browse` command, never by the daily run."""
 
     name, platform, host = "browser_instagram", "instagram", "browser:instagram"
     good_target, bad_target = "natgeo", "this_user_not_real_zz91"

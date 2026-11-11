@@ -15,7 +15,8 @@ BOTTOM_RE = re.compile(r"\b(best|worth it|worth buying|\bvs\.?\b|versus|review|s
 MIDDLE_RE = re.compile(r"\b(how (do|to|can|should)|why (do|does|is|am|are|can)|what (is|are|should)|tips?|guide|explained|beginner|mistakes?|help)\b", re.I)
 FEEDERS = {
     TOP: ("google_trends", "tiktok_discover_us", "apple_charts", "tiktok_creators", "youtube_shorts", "x_syndication",
-          "instagram_audio", "substack_archive", "linkedin_pages", "threads_tags", "browser_threads"),
+          "instagram_audio", "substack_archive", "linkedin_pages", "threads_tags", "browser_threads",
+          "instagram_graph"),
     MIDDLE: ("reddit_rss", "youtube_search"),
     BOTTOM: ("reddit_rss", "youtube_search"),
 }
