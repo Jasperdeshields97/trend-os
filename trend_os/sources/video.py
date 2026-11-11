@@ -1,0 +1,113 @@
+"""Video platforms through yt-dlp at a pinned version. Flat listings only: single-video reads are bot-checked on the box."""
+from __future__ import annotations
+
+import json
+import re
+
+from ..records import Record
+from ..states import SourceError, State
+from .base import Context, Source
+
+# Matched as whole phrases: yt-dlp's stderr contains the handle, and a handle may contain digits like 403.
+MISSING_RE = re.compile(r"http error 404|does not exist|unavailable|unable to extract secondary user id|not found|does not have (any videos|a \w+ tab)")
+BLOCK_RE = re.compile(r"sign in to confirm|not a bot|login required|http error 403")
+RATE_RE = re.compile(r"http error 429|too many requests")
+METRIC_FIELDS = {"view_count": "views", "like_count": "likes", "comment_count": "comments",
+                 "repost_count": "shares", "save_count": "saves", "duration": "duration", "timestamp": "posted_ts"}
+PLAYLIST_END = 30
+RUN_TIMEOUT_S = 150
+
+
+def classify(stderr: str) -> SourceError:
+    """Turn a yt-dlp failure into a verdict. An unrecognised failure is SHAPE_CHANGED, never empty."""
+    text = stderr.lower()
+    if RATE_RE.search(text):
+        return SourceError(State.RATE_LIMITED, stderr.strip()[:160])
+    if BLOCK_RE.search(text):
+        return SourceError(State.BLOCKED, stderr.strip()[:160])
+    if MISSING_RE.search(text):
+        return SourceError(State.EMPTY, stderr.strip()[:160])
+    return SourceError(State.SHAPE_CHANGED, stderr.strip()[:160])
+
+
+class YtDlpSource(Source):
+    kind = "post"
+    pinned = "2026.08.19"
+    required_metric = "views"
+
+    def url_for(self, target: str) -> str:
+        raise NotImplementedError
+
+    def fetch(self, ctx: Context, target: str) -> list[Record]:
+        self._check_pin(ctx)
+        args = ["yt-dlp", "--ignore-config", "--no-cache-dir", "--no-warnings", "-J", "--flat-playlist",
+                "--playlist-end", str(PLAYLIST_END), "--socket-timeout", "30", "--sleep-requests", "2",
+                "--", self.url_for(target)]
+        with ctx.client.limiter.slot(self.host):
+            done = ctx.runner.run(args, RUN_TIMEOUT_S)
+        if done.returncode != 0:
+            error = classify(done.stderr)
+            if error.state in (State.BLOCKED, State.RATE_LIMITED):
+                ctx.client.limiter.stop(self.host, error.state)
+            raise error
+        return self.parse(ctx, done.stdout, target)
+
+    def _check_pin(self, ctx: Context) -> None:
+        done = ctx.runner.run(["yt-dlp", "--version"], 20)
+        if done.stdout.strip() != self.pinned:
+            raise SourceError(State.SHAPE_CHANGED, f"yt-dlp is {done.stdout.strip()!r}, pinned {self.pinned}")
+
+    def parse(self, ctx: Context, stdout: str, target: str) -> list[Record]:
+        try:
+            data = json.loads(stdout)
+            entries = data["entries"]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise SourceError(State.SHAPE_CHANGED, f"yt-dlp output changed: {exc!r}") from exc
+        followers = data.get("channel_follower_count")
+        try:
+            return [self._entry(ctx, e, target, i + 1, followers) for i, e in enumerate(entries or []) if e]
+        except AttributeError as exc:
+            raise SourceError(State.SHAPE_CHANGED, f"yt-dlp entry changed: {exc!r}") from exc
+
+    def _entry(self, ctx: Context, entry: dict, target: str, position: int, followers: object) -> Record:
+        if not entry.get("id") or not entry.get("url"):
+            raise SourceError(State.SHAPE_CHANGED, "yt-dlp entry has no id or url")
+        metrics = {name: entry[field] for field, name in METRIC_FIELDS.items()
+                   if isinstance(entry.get(field), (int, float)) and not isinstance(entry.get(field), bool)}
+        metrics["position"] = position
+        if isinstance(followers, int):
+            metrics["followers"] = followers
+        attrs = {"sound": entry["track"]} if isinstance(entry.get("track"), str) else {}
+        creator = target if self.kind == "post" else str(entry.get("uploader_id") or entry.get("channel") or "")
+        return self.record(ctx, url=entry["url"], creator=creator, item_id=str(entry["id"]), kind=self.kind,
+                           text=str(entry.get("title") or ""), metrics=metrics, attrs=attrs)
+
+
+class TikTokCreators(YtDlpSource):
+    name, platform, host = "tiktok_creators", "tiktok", "www.tiktok.com"
+    good_target, bad_target = "tiktok", "this_user_not_real_zz91"
+
+    def url_for(self, target: str) -> str:
+        return f"https://www.tiktok.com/@{target}"
+
+
+class YouTubeShorts(YtDlpSource):
+    name, platform, host = "youtube_shorts", "youtube", "www.youtube.com"
+    good_target, bad_target = "GregDoucette", "this_channel_not_real_zz91"
+
+    def url_for(self, target: str) -> str:
+        return f"https://www.youtube.com/@{target}/shorts"
+
+
+class YouTubeSearch(YtDlpSource):
+    name, platform, host = "youtube_search", "youtube", "www.youtube.com"
+    good_target, bad_target = "gym motivation", ""
+    kind = "query"
+
+    def url_for(self, target: str) -> str:
+        return f"ytsearch{PLAYLIST_END}:{target}"
+
+    def fetch(self, ctx: Context, target: str) -> list[Record]:
+        if not target:  # the known-broken case: an empty query must be refused, not read as no results
+            raise SourceError(State.EMPTY, "empty search query")
+        return super().fetch(ctx, target)

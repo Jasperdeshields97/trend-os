@@ -1,0 +1,40 @@
+niche_terms = ["gym", "workout", "fitness", "protein", "creatine", "lifting", "bodybuilding", "hyrox", "marathon", "run club",
+  "sleep", "diet", "peptide", "ozempic", "supplement", "wellness", "vlog", "creator"]
+
+[brakes]
+wall_clock_s = 900
+
+# Each host has a gap between calls and a daily cap. A host missing here cannot be called.
+# Reddit answered 429 on a third call 35 s apart, so this is paced slower than the first test suggested.
+[hosts."www.reddit.com"]
+gap_s = 70
+daily_cap = 100
+[hosts."www.instagram.com"]
+gap_s = 2
+daily_cap = 400
+[hosts."www.tiktok.com"]
+gap_s = 5
+daily_cap = 200
+[hosts."www.youtube.com"]
+gap_s = 5
+daily_cap = 200
+# X answered 429 after a few calls a few minutes apart, so this host is paced far slower than the rest.
+[hosts."syndication.twitter.com"]
+gap_s = 300
+daily_cap = 6
+[hosts."trends.google.com"]
+gap_s = 60
+daily_cap = 20
+[hosts."rss.marketingtools.apple.com"]
+gap_s = 60
+daily_cap = 20
+
+[targets]
+google_trends = ["US"]
+apple_charts = ["us"]
+tiktok_discover = ["list"]
+reddit_rss = ["Fitness", "bodybuilding", "naturalbodybuilding", "Supplements", "NewTubers"]
+x_syndication = ["hubermanlab"]
+tiktok_creators = ["tiktok", "sam_sulek", "gregdoucette", "bitterbuilds", "kevinhortn"]
+youtube_shorts = ["NickBareFitness", "mattdavella", "aliabdaal", "AdamaLorna", "GregDoucette"]
+youtube_search = ["gym vlog", "best creatine", "how to build muscle", "is hyrox worth it"]

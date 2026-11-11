@@ -1,0 +1,92 @@
+{
+ "day": "2026-11-11",
+ "observed_at": "2026-11-11T03:15:18+00:00",
+ "seconds": 423.3,
+ "written": 640,
+ "refused": 0,
+ "sources": [
+  {
+   "name": "google_trends",
+   "state": "OK",
+   "records": 10,
+   "detail": "good target gave 10; control failed as it should (EMPTY)",
+   "failed_targets": [],
+   "refused": 0
+  },
+  {
+   "name": "apple_charts",
+   "state": "OK",
+   "records": 50,
+   "detail": "good target gave 50; control failed as it should (EMPTY)",
+   "failed_targets": [],
+   "refused": 0
+  },
+  {
+   "name": "reddit_rss",
+   "state": "OK",
+   "records": 108,
+   "detail": "good target gave 11; control failed as it should (EMPTY)",
+   "failed_targets": [],
+   "refused": 0
+  },
+  {
+   "name": "tiktok_discover",
+   "state": "OK",
+   "records": 10,
+   "detail": "good target gave 10; control failed as it should (EMPTY)",
+   "failed_targets": [],
+   "refused": 0
+  },
+  {
+   "name": "x_syndication",
+   "state": "RATE_LIMITED",
+   "records": 0,
+   "detail": "known-broken control was inconclusive: 429 from syndication.twitter.com",
+   "failed_targets": [],
+   "refused": 0
+  },
+  {
+   "name": "instagram_audio",
+   "state": "OK",
+   "records": 88,
+   "detail": "good target gave 1; control failed as it should (EMPTY)",
+   "failed_targets": [
+    "857219108374787: EMPTY",
+    "747417744876911: EMPTY",
+    "1985269225635602: EMPTY",
+    "675638708785636: EMPTY"
+   ],
+   "refused": 0
+  },
+  {
+   "name": "tiktok_creators",
+   "state": "OK",
+   "records": 120,
+   "detail": "good target gave 30; control failed as it should (EMPTY)",
+   "failed_targets": [
+    "gregdoucette: EMPTY"
+   ],
+   "refused": 0
+  },
+  {
+   "name": "youtube_shorts",
+   "state": "OK",
+   "records": 134,
+   "detail": "good target gave 30; control failed as it should (EMPTY)",
+   "failed_targets": [],
+   "refused": 0
+  },
+  {
+   "name": "youtube_search",
+   "state": "OK",
+   "records": 120,
+   "detail": "good target gave 30; control failed as it should (EMPTY)",
+   "failed_targets": [],
+   "refused": 0
+  }
+ ],
+ "progress": {
+  "empty_runs": 0,
+  "halted": false
+ }
+}

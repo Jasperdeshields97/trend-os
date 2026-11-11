@@ -1,0 +1,158 @@
+"""Command line: run, health, selftest, digest, resume, unpark."""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import logging
+import sys
+import time
+from pathlib import Path
+
+from . import engine, funnel, health, templates, why
+from .baseline import score_posts
+from .client import Client
+from .config import Config, ConfigError, load
+from .digest import render, write_outputs
+from .limiter import Limiter
+from .records import Record, parse_time
+from .sources.base import Context, Source
+from .states import SourceError, State
+from .store import Store
+from .transport import CurlTransport, SubprocessRunner
+
+ANALYSIS_DAYS = 40
+REPO_CONFIG = Path(__file__).resolve().parent.parent / "config"
+
+
+def now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+
+
+def make_context(root: Path, cfg: Config, deadline: float | None) -> Context:
+    limiter = Limiter(root / "state", cfg.rules, deadline=deadline)
+    return Context(Client(CurlTransport(), limiter), SubprocessRunner(), now_iso())
+
+
+class _BrokenSource(Source):
+    """A deliberately broken adapter. The health check must report it red."""
+
+    name, platform, host = "selftest_broken", "none", "none"
+    good_target, bad_target = "good", "bad"
+
+    def fetch(self, ctx: Context, target: str) -> list[Record]:
+        return [self.record(ctx, url="https://example.com/x", creator="", item_id=target, kind="tag", text="garbage")]
+
+
+class _DeadSource(_BrokenSource):
+    def fetch(self, ctx: Context, target: str) -> list[Record]:
+        return []
+
+
+class _FailingSource(_BrokenSource):
+    def fetch(self, ctx: Context, target: str) -> list[Record]:
+        raise SourceError(State.BLOCKED, "simulated block")
+
+
+def selftest(ctx: Context) -> int:
+    """Prove the health check can say red. Exit 0 only if all three broken adapters are caught."""
+    failures = 0
+    for cls in (_BrokenSource, _DeadSource, _FailingSource):
+        verdict = health.probe(cls(), ctx)
+        caught = verdict.state is not State.OK
+        failures += not caught
+        print(f"{cls.__name__}: {verdict.state.value} ({'caught' if caught else 'MISSED'})")
+    return 1 if failures else 0
+
+
+def cmd_health(root: Path, cfg: Config) -> int:
+    ctx = make_context(root, cfg, time.time() + cfg.wall_clock_s)
+    worst = 0
+    try:
+        with engine.run_lock(root):
+            for source in engine.build_sources(cfg.targets):
+                verdict = health.probe(source, ctx)
+                worst = worst or int(verdict.state is not State.OK)
+                print(f"{source.name}: {verdict.state.value} - {verdict.detail}")
+    except engine.RunRefused as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 3
+    return worst
+
+
+def build_digest(root: Path, cfg: Config, day: str | None) -> Path:
+    """Analyse stored records and write the outputs for a day that has a run report."""
+    day = day or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+    report_path = root / "runs" / f"{day}.json"
+    if not report_path.exists():
+        raise FileNotFoundError(f"no run report for {day}: refusing to write a digest with unknown coverage")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    now = parse_time(report["observed_at"])
+    records = list(Store(root).read(now, ANALYSIS_DAYS))
+    scored = score_posts(records)
+    today = [r for r in records if r.observed_at[:10] == day]
+    trends = funnel.tag_records(today, cfg.niche_terms) + funnel.outlier_trends(scored, day)
+    cands = templates.candidates(scored)
+    growth = templates.sound_growth(records)
+    ages = {f"{c.kind}:{c.shape}": (now - parse_time(c.first_seen)).total_seconds() / 86400 for c in cands}
+    reasons = why.explain(cands, ages, SubprocessRunner())
+    text = render(report, trends, cands, templates.rising(growth))
+    return write_outputs(root, day, text, trends, cands, [why.to_json(w) for w in reasons])
+
+
+def cmd_run(root: Path, cfg: Config, force: bool) -> int:
+    ctx = make_context(root, cfg, time.time() + cfg.wall_clock_s)
+    try:
+        with engine.run_lock(root):
+            report = engine.run_once(root, engine.build_sources(cfg.targets), ctx, force=force)
+    except engine.RunRefused as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 3
+    for source in report["sources"]:
+        print(f"{source['name']}: {source['state']} {source['records']} records - {source['detail']}")
+    print(f"written {report['written']}, refused {report['refused']}, {report['seconds']} s")
+    print(build_digest(root, cfg, report["day"]))
+    return 0 if all(s["state"] == "OK" for s in report["sources"]) else 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="trend-os", description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path("/opt/trend-os/var"))
+    parser.add_argument("--config", type=Path, default=REPO_CONFIG)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    run = sub.add_parser("run")
+    run.add_argument("--force", action="store_true", help="ignore the one-run-a-day brake")
+    sub.add_parser("health")
+    sub.add_parser("selftest")
+    digest = sub.add_parser("digest")
+    digest.add_argument("--day")
+    sub.add_parser("resume")
+    unpark = sub.add_parser("unpark")
+    unpark.add_argument("host")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
+    try:
+        cfg = load(args.config)
+        return _dispatch(args, cfg)
+    except (ConfigError, SourceError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+def _dispatch(args: argparse.Namespace, cfg: Config) -> int:
+    root: Path = args.root
+    if args.cmd == "run":
+        return cmd_run(root, cfg, args.force)
+    if args.cmd == "health":
+        return cmd_health(root, cfg)
+    if args.cmd == "selftest":
+        return selftest(make_context(root, cfg, None))
+    if args.cmd == "digest":
+        print(build_digest(root, cfg, args.day))
+        return 0
+    if args.cmd == "unpark":
+        Limiter(root / "state", cfg.rules).unpark(args.host)
+        return 0
+    (root / "state" / "progress.json").unlink(missing_ok=True)
+    print("no-progress brake cleared")
+    return 0

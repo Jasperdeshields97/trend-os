@@ -1,0 +1,72 @@
+# Trend OS
+
+Finds what is spreading on social media and measures each post against its own creator's norm. It runs once a day on the box and writes dated, sourced records.
+
+The plan and the survey behind it are in the vault: `reference/TREND_OS_PLAN_2026-11.md`.
+
+## Rules it enforces
+
+- **Logged out only.** It has no code path for accounts, cookies or tokens.
+- **No bot-check bypass.** An honest user agent, one IP, no proxies, no stealth browser, no forged signatures. A block is an answer, and the source stops for the day.
+- **No Apify, no paid API.** Python standard library, `curl`, and `yt-dlp` at a pinned version.
+- **A broken scraper never reads as "no trend".** Every source runs a known-good and a known-broken probe on every run. Only a source that passes both counts as read.
+
+## What it reads
+
+| Source | Gives |
+|---|---|
+| `google_trends` | US trending searches |
+| `apple_charts` | Top songs |
+| `tiktok_discover` | Trending tags and sounds. The list follows the box's region, which is Germany |
+| `reddit_rss` | Top posts per subreddit. No scores |
+| `x_syndication` | Named accounts only. X answered 429 after a few calls, so expect this source to read RATE_LIMITED often |
+| `instagram_audio` | Use counts for library songs in `config/sounds.tsv` |
+| `tiktok_creators` | Views, likes, shares, saves, sound, date per video |
+| `youtube_shorts` | Views per Short |
+| `youtube_search` | Search results with views |
+
+Not covered, because a logged-out client cannot read them: Instagram profiles and discovery, Threads posts, LinkedIn.
+
+## What it writes
+
+Under `--root` (default `/opt/trend-os/var`):
+
+- `data/<source>/<day>.jsonl`: every observation, append-only.
+- `runs/<day>.json`: each source's state and why.
+- `out/<day>/digest.md`: coverage line, trends by funnel stage, template candidates, rising sounds.
+- `out/<day>/vault_trends.jsonl`, `vault_templates.jsonl`: rows that match Creator Vault's `vault_save_trend` and `vault_save_template`.
+- `out/<day>/why.jsonl`: reception, and human reasons if a model is set.
+- `STATE.md`: what ran and what failed.
+
+## Commands
+
+```bash
+python3 -m trend_os --root DIR run        # one run; refuses a second run the same day
+python3 -m trend_os --root DIR health     # probe every source
+python3 -m trend_os --root DIR selftest   # prove the health check can say red
+python3 -m trend_os --root DIR digest --day 2026-11-10
+python3 -m trend_os --root DIR resume     # clear the no-progress brake
+python3 -m trend_os --root DIR unpark www.reddit.com
+python3 -m unittest discover -s tests -t .
+```
+
+## Scoring
+
+`ratio = post metric / median of that creator's last 30 other posts`. It needs 12 other posts, and a post only counts as mature after two snapshots 12 hours apart. So **template candidates and rising sounds stay empty on day one.** They start after the second daily run.
+
+A template candidate needs a ratio of 3x or more, maturity, and the same hook shape or sound on two separate creators.
+
+## The "why" layer
+
+Reception is measured. Records can only claim "reach" until 90 days of data exist. Human reasons need a model, and are off by default. Set both or neither:
+
+- `TREND_OS_WHY_CMD`: command that takes a prompt as its last argument and prints a JSON list.
+- `TREND_OS_CHECK_CMD`: a different model, which prints PASS or FAIL.
+
+Without them each record says `needs_model`.
+
+## Deploy
+
+`sudo deploy/install.sh` on the box. It refuses if the disk has under 1 GB free. It needs no keys. Loop details are in `docs/LOOP.md`.
+
+The first live run from the box is in `docs/first-run-2026-11-11/`.
