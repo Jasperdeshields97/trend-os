@@ -8,6 +8,7 @@ from typing import Sequence
 
 from ..records import Record
 from ..states import SourceError, State
+from ..transport import Runner
 from .base import Context, Source
 
 # Matched as whole phrases: yt-dlp's stderr contains the handle, and a handle may contain digits like 403.
@@ -33,6 +34,13 @@ def classify(stderr: str) -> SourceError:
     return SourceError(State.SHAPE_CHANGED, stderr.strip()[:160])
 
 
+def check_pin(runner: Runner, pinned: str) -> None:
+    """Refuse to run yt-dlp at any version but the pinned one."""
+    done = runner.run(["yt-dlp", "--version"], 20)
+    if done.stdout.strip() != pinned:
+        raise SourceError(State.SHAPE_CHANGED, f"yt-dlp is {done.stdout.strip()!r}, pinned {pinned}")
+
+
 class YtDlpSource(Source):
     kind = "post"
     pinned = "2026.08.19"
@@ -56,9 +64,7 @@ class YtDlpSource(Source):
         return self.parse(ctx, done.stdout, target)
 
     def _check_pin(self, ctx: Context) -> None:
-        done = ctx.runner.run(["yt-dlp", "--version"], 20)
-        if done.stdout.strip() != self.pinned:
-            raise SourceError(State.SHAPE_CHANGED, f"yt-dlp is {done.stdout.strip()!r}, pinned {self.pinned}")
+        check_pin(ctx.runner, self.pinned)
 
     def parse(self, ctx: Context, stdout: str, target: str) -> list[Record]:
         try:

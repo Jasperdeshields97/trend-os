@@ -62,6 +62,22 @@ Every answer has a `status`. `no_match` means every relevant source and creator 
 claude mcp add trend-os -- ssh jarvis-box "cd /opt/trend-os/app && python3 -m trend_os --root /mnt/data/trend-os/var mcp"
 ```
 
+## Manual commands
+
+**`refs`: measurement copies for the editor.** Saves small copies of the top outlier videos (TikTok, YouTube, Instagram) so a video editor can study them. Run it by hand. It is not part of `run` and not on the timer.
+
+```bash
+python3 -m trend_os --root DIR refs [--limit 6] [--platform tiktok] [--lens surge] [--list gym] \
+    [--since-days 14] [--min-ratio 3] [--max-seconds 90] [--max-mb 25] [--height 480]
+```
+
+It picks from the same feed query as `feed`, skips any post already saved with state OK, and makes one `yt-dlp` call per post (pinned version, `--retries 0`, no cookies, no proxy) through the per-host limiter. Files land in `refs/<day>/`, with one row per pick in `refs/<day>/manifest.jsonl`: url, platform, creator, followers, ratio, views, posted time, lens, state (`OK`, `BLOCKED`, `SKIPPED`, `SHAPE_CHANGED`), reason, file name, bytes. It prints a JSON summary.
+
+- **Measurement only.** The files are for study and are never reposted.
+- **Expect `BLOCKED`.** Single-video reads from the box may be bot-checked. A block is recorded, stops that platform for the run, and feeds the blocked-host backoff. Nothing retries.
+- **Brakes.** The limit is 10 at most. It refuses to start if `refs/` holds over 2 GB or the disk has under 5 GB free, and it never deletes a file. It exits non-zero if there is no run report or no matching post.
+- The MCP tool `refs_list` reads a day's manifest rows. It downloads nothing.
+
 ## What it writes
 
 Under `--root` (default `/mnt/data/trend-os/var`):
@@ -72,6 +88,7 @@ Under `--root` (default `/mnt/data/trend-os/var`):
 - `out/<day>/vault_trends.jsonl`, `vault_templates.jsonl`: rows that match Creator Vault's `vault_save_trend` and `vault_save_template`.
 - `out/<day>/why.jsonl`: reception, and human reasons if a model is set.
 - `STATE.md`: what ran and what failed.
+- `refs/<day>/`: files and `manifest.jsonl` from the manual `refs` command.
 
 ## Commands
 
