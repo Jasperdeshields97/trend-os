@@ -90,6 +90,12 @@ Without them each record says `needs_model`.
 
 ## Deploy
 
-`sudo deploy/install.sh` on the box. It refuses if `/mnt/data` is not mounted, or if `/` or `/mnt/data` has under 1 GB free. It needs no keys. Loop details are in `docs/LOOP.md`.
+From the Mac, in this repo:
+
+```bash
+tar --exclude=__pycache__ -czf - trend_os config deploy | ssh jarvis-box 'rm -rf /tmp/trend-os-src && mkdir -p /tmp/trend-os-src && tar -xzf - -C /tmp/trend-os-src && bash /tmp/trend-os-src/deploy/install.sh'
+```
+
+`deploy/install.sh` copies the code and enables the daily timer. It refuses if `/mnt/data` is not mounted, or if `/` or `/mnt/data` has under 1 GB free. It needs no keys. Loop details are in `docs/LOOP.md`.
 
 The first live run from the box is in `docs/first-run-2026-11-11/`.
