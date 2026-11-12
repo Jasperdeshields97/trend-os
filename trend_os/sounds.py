@@ -165,8 +165,20 @@ def _measure_text(numbers: dict[str, Any] | None) -> str:
     flag = " UNDER 6 dB, the edit refuses it" if numbers["range_db"] < RANGE_FLOOR_DB else ""
     tempo = f"{numbers['tempo_bpm']:.0f} BPM" if numbers.get("tempo_bpm") else "no tempo"
     step = f"step +{numbers['step_db']} dB at {numbers['step_time_s']} s" if numbers.get("step_up") else "no step"
-    return (f"range {numbers['range_db']} dB{flag}; level {numbers['mean_level_db']} dB; centroid {numbers['centroid_hz']:.0f} Hz; "
+    return (f"{_measured_track(numbers)}range {numbers['range_db']} dB{flag}; level {numbers['mean_level_db']} dB; centroid {numbers['centroid_hz']:.0f} Hz; "
             f"under 150 Hz {numbers['low_share'] * 100:.0f} %; {numbers['onsets_per_s']} onsets/s; {tempo}; {step}")
+
+
+def _measured_track(numbers: dict[str, Any]) -> str:
+    """Which Apple track the numbers describe, with a warning when only the title was matched."""
+    name = numbers.get("preview_of")
+    if not name:
+        return ""
+    if numbers.get("matched_on") != "title":
+        return f"measured: {name}; "
+    others = int(numbers.get("same_title") or 1) - 1
+    doubt = f", {others} other song{'s' if others != 1 else ''} with this title in the search" if others > 0 else ""
+    return f"measured: {name} (TITLE-ONLY MATCH, may be a different song{doubt}); "
 
 
 def render(listing: dict[str, Any], measures: dict[str, dict[str, Any]], top: int) -> str:

@@ -48,6 +48,7 @@ MIN_LAG, MAX_LAG = 30, 100  # 200 BPM and 60 BPM in 10 ms blocks
 SEARCH_HOST, PREVIEW_HOST = "itunes.apple.com", "itunes:preview"
 PREVIEW_RE = re.compile(r"https://audio-ssl\.itunes\.apple\.com/[A-Za-z0-9/_.\-]{10,300}\.m4a")
 RETRY_DAYS = 14
+NAME_MAX = 200
 FFMPEG_TIMEOUT_S = 60
 STOP_STATES = (State.BLOCKED, State.RATE_LIMITED)
 
@@ -167,20 +168,25 @@ def measure(samples: Sequence[int]) -> dict[str, Any]:
             "tempo_bpm": _tempo(rise), "step_up": step_up, "step_db": round(step_db, 1), "step_time_s": step_time if step_up else None}
 
 
-def preview_url(ctx: Context, artist: str, title: str) -> str | None:
-    """Apple's preview link for the song, or None when the search has no matching song with a preview on Apple's host."""
+def preview_url(ctx: Context, artist: str, title: str) -> dict[str, Any] | None:
+    """Apple's preview for the song: its link, Apple's own name for the track, and how it was matched. None when nothing matches.
+
+    A post that names only the song is matched on the title alone, so the track can be a different song of the same
+    name. `same_title` counts the search results that share the title, and the caller stores Apple's name to show it.
+    """
     url = f"https://{SEARCH_HOST}/search?term={quote_plus(f'{artist} {title}'[:200])}&entity=song&limit=5&country=US"
+    by_title = not artist.strip()
     try:
         results = json.loads(ctx.client.get(SEARCH_HOST, url).body)["results"]
-        for found in results:
-            same = sound_key(str(found["artistName"]), str(found["trackName"])) == sound_key(artist, title)
-            if not artist.strip():  # a post that names only the song: the title must match, any artist
-                same = sound_key("", str(found["trackName"])) == sound_key("", title)
-            link = found.get("previewUrl")
-            if same and isinstance(link, str) and PREVIEW_RE.fullmatch(link):
-                return link
-    except (ValueError, KeyError, TypeError) as exc:
+        named = [(str(found["artistName"]), str(found["trackName"]), found.get("previewUrl")) for found in results]
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise SourceError(State.SHAPE_CHANGED, f"the song search changed: {exc!r}") from exc
+    wanted = sound_key("" if by_title else artist, title)
+    same = [(a, t, link) for a, t, link in named if sound_key("" if by_title else a, t) == wanted]
+    for found_artist, found_title, link in same:
+        if isinstance(link, str) and PREVIEW_RE.fullmatch(link):
+            return {"link": link, "preview_of": f"{found_title} - {found_artist}"[:NAME_MAX],
+                    "matched_on": "title" if by_title else "artist and title", "same_title": len({sound_key(a, t) for a, t, _ in same})}
     return None
 
 
@@ -224,7 +230,9 @@ def load(root: Path) -> dict[str, dict[str, Any]]:
 def _due(entry: dict[str, Any] | None, day: str) -> bool:
     if entry is None:
         return True
-    return "none" in entry and str(entry.get("retry_on", "")) <= day
+    if "none" not in entry:
+        return "matched_on" not in entry  # measured before the track's own name was stored: measure again
+    return str(entry.get("retry_on", "")) <= day
 
 
 def fill(root: Path, ctx: Context, listed: Sequence[dict[str, Any]], limit: int, day: str) -> dict[str, dict[str, Any]]:
@@ -242,11 +250,12 @@ def fill(root: Path, ctx: Context, listed: Sequence[dict[str, Any]], limit: int,
                 continue
             done += 1
             try:
-                link = preview_url(ctx, artist, title)
-                if link is None:
+                found = preview_url(ctx, artist, title)
+                if found is None:
                     stored[key] = {"measured_on": day, "none": "no matching preview", "retry_on": retry_on}
                 else:
-                    stored[key] = {"measured_on": day, "preview_of": f"{title} - {artist}"[:200], **measure(decode(ctx, root, link))}
+                    link = str(found.pop("link"))
+                    stored[key] = {"measured_on": day, **found, **measure(decode(ctx, root, link))}
             except LimiterRefused:
                 break
             except SourceError as exc:

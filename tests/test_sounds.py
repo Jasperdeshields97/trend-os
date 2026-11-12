@@ -247,8 +247,10 @@ class RankingTests(unittest.TestCase):
         listing = sounds.build(records, niche=GYM)
         key = listing["sounds"][0]["key"]
         text = sounds.render(listing, {key: {"range_db": 4.2, "mean_level_db": -12.0, "tempo_bpm": 120.0, "centroid_hz": 1800.0,
-                                            "low_share": 0.2, "onsets_per_s": 3.1, "step_up": False, "step_db": 1.0, "step_time_s": None}}, 5)
-        for part in ("Housewife", "Tate McRae", "spotify 5", "1,000,000", "used by 1 of 1", "range 4.2 dB", "UNDER 6 dB", "120 BPM"):
+                                            "low_share": 0.2, "onsets_per_s": 3.1, "step_up": False, "step_db": 1.0, "step_time_s": None,
+                                            "preview_of": "Housewife - Tate McRae", "matched_on": "artist and title"}}, 5)
+        self.assertNotIn("TITLE-ONLY", text)
+        for part in ("measured: Housewife - Tate McRae; ", "Housewife", "Tate McRae", "spotify 5", "1,000,000", "used by 1 of 1", "range 4.2 dB", "UNDER 6 dB", "120 BPM"):
             self.assertIn(part, text)
         self.assertIn("not measured", sounds.render(listing, {}, 5))
 
@@ -371,7 +373,39 @@ class PreviewTests(unittest.TestCase):
     def test_a_song_named_without_an_artist_matches_on_its_title(self):
         only_title = {"key": sound_key("", "Housewife"), "artist": "", "title": "Housewife"}
         result, _, _ = self.fill(PcmRunner(tone(8, 1000, 0.5)), sounds_list=[only_title])
-        self.assertIn("range_db", result[only_title["key"]])
+        entry = result[only_title["key"]]
+        self.assertIn("range_db", entry)
+        self.assertEqual((entry["preview_of"], entry["matched_on"], entry["same_title"]), ("Housewife - Tate McRae", "title", 1))
+
+    def test_a_measurement_names_apples_own_track(self):
+        result, _, _ = self.fill(PcmRunner(tone(8, 1000, 0.5)))
+        entry = result[self.sound["key"]]
+        self.assertEqual((entry["preview_of"], entry["matched_on"]), ("Housewife - Tate McRae", "artist and title"))
+        self.assertNotIn("link", entry)
+
+    def test_a_title_shared_by_other_songs_is_counted(self):
+        data = json.loads(fixture("sounds_itunes.json"))
+        data["results"][1].update(artistName="Someone Else", trackName="Housewife")
+        only_title = {"key": sound_key("", "Housewife"), "artist": "", "title": "Housewife"}
+        result, _, _ = self.fill(PcmRunner(tone(8, 1000, 0.5)), routes={"itunes.apple.com/search": ok(json.dumps(data))}, sounds_list=[only_title])
+        entry = result[only_title["key"]]
+        self.assertEqual((entry["preview_of"], entry["same_title"]), ("Housewife - Tate McRae", 2))
+        text = sounds._measure_text(entry)
+        self.assertIn("measured: Housewife - Tate McRae (TITLE-ONLY MATCH", text)
+        self.assertIn("1 other song with this title", text)
+
+    def test_a_measurement_from_before_the_name_was_stored_is_taken_again(self):
+        (self.root / "state").mkdir(parents=True)
+        old = {self.sound["key"]: {"measured_on": "2026-11-12", "preview_of": "Housewife - ", "range_db": 1.0}}
+        (self.root / "state" / "sound_measures.json").write_text(json.dumps(old))
+        result, transport, _ = self.fill(PcmRunner(tone(8, 1000, 0.5)))
+        self.assertEqual(len(transport.calls), 1)
+        self.assertEqual(result[self.sound["key"]]["preview_of"], "Housewife - Tate McRae")
+
+    def test_a_search_result_that_is_not_a_record_is_shape_changed(self):
+        result, _, runner = self.fill(PcmRunner([]), routes={"itunes.apple.com/search": ok('{"results": ["x"]}')})
+        self.assertIn("SHAPE_CHANGED", result[self.sound["key"]]["none"].upper().replace(" ", "_"))
+        self.assertEqual(runner.calls, [])
 
     def test_a_damaged_measure_file_is_ignored(self):
         (self.root / "state").mkdir(parents=True)
