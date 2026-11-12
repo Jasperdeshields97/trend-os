@@ -15,6 +15,7 @@ from .health import probe, safe_fetch
 from .records import InvalidRecord, Record, validate
 from .sources.base import Context, Source
 from .sources.browser_pages import BrowserThreads
+from .sources.charts import ShazamCharts, SpotifyDaily
 from .sources.feeds import AppleCharts, GoogleTrends, RedditRss
 from .sources.instagram_embed import BrowserInstagramProfile, InstagramEmbed
 from .sources.pages import InstagramAudio, TikTokDiscoverUS, XTimeline
@@ -26,7 +27,7 @@ from .store import Store
 
 SOURCE_CLASSES = (GoogleTrends, AppleCharts, RedditRss, TikTokDiscoverUS, XTimeline, InstagramAudio, TikTokCreators,
                   YouTubeShorts, YouTubeSearch, SubstackArchive, LinkedInPages, ThreadsTags, ThreadsProfiles, BrowserThreads,
-                  InstagramEmbed, BrowserInstagramProfile)
+                  InstagramEmbed, BrowserInstagramProfile, SpotifyDaily, ShazamCharts)
 STOP_STATES = (State.BLOCKED, State.RATE_LIMITED, State.UNREACHABLE)
 PARTIAL_SHARE = 0.25
 ROTATE_PER_RUN = {"instagram_audio": 35, "instagram_embed": 40}

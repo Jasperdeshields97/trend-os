@@ -89,7 +89,7 @@ class EmbedSourceTests(unittest.TestCase):
         [row] = InstagramEmbed().fetch(ctx, GOOD)
         self.assertEqual((row.creator, row.kind, row.item_id, row.url), ("sam_sulek", "post", GOOD, f"https://www.instagram.com/p/{GOOD}/"))
         self.assertEqual(row.metrics["likes"], 2295428)
-        self.assertEqual(row.attrs, {"product_type": "clips"})
+        self.assertEqual(row.attrs, {"product_type": "clips", "sound": "Original audio", "sound_artist": "sam_sulek", "sound_original": "1"})
         self.assertEqual(transport.calls, [embed_url(GOOD)])
 
     def test_probe_ok_on_recorded_pages(self):

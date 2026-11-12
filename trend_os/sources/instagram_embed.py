@@ -83,7 +83,19 @@ def post_numbers(media: dict[str, Any]) -> dict[str, Any]:
     # A page with none of the known fields has changed shape. With some present, missing counts are hidden, not zero.
     known_fields = any(key in media for key in ("edge_liked_by", "video_view_count", "edge_media_to_comment", "is_video"))
     return {"creator": handle, "text": caption if isinstance(caption, str) else "", "metrics": metrics, "product_type": kind,
-            "known_fields": known_fields}
+            "known_fields": known_fields, "sound": sound_attrs(media.get("clips_music_attribution_info"))}
+
+
+def sound_attrs(info: object) -> dict[str, str]:
+    """The reel's sound as the embed names it. Original audio is marked, so it is never counted as a song."""
+    if not isinstance(info, dict) or not isinstance(info.get("song_name"), str) or not info["song_name"].strip():
+        return {}
+    attrs = {"sound": info["song_name"].strip()[:200]}
+    if isinstance(info.get("artist_name"), str) and info["artist_name"].strip():
+        attrs["sound_artist"] = info["artist_name"].strip()[:200]
+    if info.get("uses_original_audio") is True:
+        attrs["sound_original"] = "1"
+    return attrs
 
 
 def fetch_embed(ctx: Context, code: str, stops: str = STOP_ALL) -> dict[str, Any]:
@@ -113,7 +125,8 @@ class InstagramEmbed(Source):
             state = State.EMPTY if post["known_fields"] else State.SHAPE_CHANGED
             raise SourceError(state, f"post {target} shows no likes or views")
         return [self.record(ctx, url=f"https://www.instagram.com/p/{target}/", creator=post["creator"], item_id=target, kind="post",
-                            text=post["text"], metrics=post["metrics"], attrs={"product_type": post["product_type"]} if post["product_type"] else {})]
+                            text=post["text"], metrics=post["metrics"],
+                            attrs={**({"product_type": post["product_type"]} if post["product_type"] else {}), **post["sound"]})]
 
 
 class BrowserInstagramProfile(BrowserSource):

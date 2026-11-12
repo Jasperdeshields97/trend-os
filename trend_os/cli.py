@@ -1,4 +1,4 @@
-"""Command line: run, health, selftest, digest, resume, unpark."""
+"""Command line: run, health, selftest, digest, sounds, refs, resume, unpark."""
 from __future__ import annotations
 
 import argparse
@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import engine, enrich, funnel, health, personal, refs, templates, why, watchlist
+from . import engine, enrich, funnel, health, personal, refs, sounds, templates, why, watchlist
 from .baseline import score_posts
 from .client import Client
 from .config import Config, ConfigError, load
@@ -24,6 +24,9 @@ from .transport import CurlTransport, SubprocessRunner
 
 ANALYSIS_DAYS = 40
 ENRICH_SECONDS = 300
+SOUND_SECONDS = 240
+SOUNDS_MEASURED_PER_RUN = 10
+SOUNDS_TOP, SOUNDS_MAX_TOP, SOUNDS_MAX_MEASURE = 20, 100, 20
 REPO_CONFIG = Path(__file__).resolve().parent.parent / "config"
 
 
@@ -57,13 +60,16 @@ class _FailingSource(_BrokenSource):
 
 
 def selftest(ctx: Context) -> int:
-    """Prove the health check can say red. Exit 0 only if all three broken adapters are caught."""
+    """Prove the checks can say red. Exit 0 only if every broken adapter, planted chart page and planted clip is caught."""
     failures = 0
     for cls in (_BrokenSource, _DeadSource, _FailingSource):
         verdict = health.probe(cls(), ctx)
         caught = verdict.state is not State.OK
         failures += not caught
         print(f"{cls.__name__}: {verdict.state.value} ({'caught' if caught else 'MISSED'})")
+    for name, happened, caught in sounds.selftest(ctx):
+        failures += not caught
+        print(f"{name}: {happened} ({'caught' if caught else 'MISSED'})")
     return 1 if failures else 0
 
 
@@ -111,6 +117,33 @@ def _enrich(root: Path, cfg: Config) -> dict[str, int] | str:
         return "failed; see the log"
 
 
+def _sounds(root: Path, cfg: Config, now: str) -> Path | str:
+    """The sound list is optional work with its own time limit. Failure here cannot cost the day's digest."""
+    try:
+        return sounds.write(root, cfg.niches, now, make_context(root, cfg, time.time() + SOUND_SECONDS), SOUNDS_MEASURED_PER_RUN)
+    except Exception:  # noqa: BLE001 - the digest must still be written
+        logging.getLogger(__name__).exception("writing the sound list failed")
+        return "failed; see the log"
+
+
+def cmd_sounds(root: Path, cfg: Config, args: argparse.Namespace) -> int:
+    """Print the ranked sound list from stored data. --measure N also measures up to N listed sounds that have no numbers."""
+    if not 1 <= args.top <= SOUNDS_MAX_TOP or not 0 <= args.measure <= SOUNDS_MAX_MEASURE:
+        raise ValueError(f"--top is 1 to {SOUNDS_MAX_TOP} and --measure is 0 to {SOUNDS_MAX_MEASURE}")
+    now = dt.datetime.now(dt.timezone.utc)
+    listing = sounds.listing_for(root, cfg.niches, args.niche, now)
+    if args.measure:
+        try:
+            with engine.run_lock(root):
+                ctx = make_context(root, cfg, time.time() + SOUND_SECONDS)
+                sounds.sound_measure.fill(root, ctx, listing["sounds"][:args.top], args.measure, now.strftime("%Y-%m-%d"))
+        except engine.RunRefused as exc:
+            print(f"refused: {exc}", file=sys.stderr)
+            return 3
+    print(sounds.render(listing, sounds.sound_measure.load(root), args.top))
+    return 0
+
+
 def cmd_run(root: Path, cfg: Config, force: bool) -> int:
     ctx = make_context(root, cfg, time.time() + cfg.wall_clock_s)
     try:
@@ -121,6 +154,7 @@ def cmd_run(root: Path, cfg: Config, force: bool) -> int:
             targets = {**targets, InstagramEmbed.name: codes}
             report = engine.run_once(root, engine.build_sources(targets, ctx.now[:10]), ctx, force=force)
             saved = _enrich(root, cfg)
+            sound_list = _sounds(root, cfg, ctx.now)
     except engine.RunRefused as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 3
@@ -128,6 +162,7 @@ def cmd_run(root: Path, cfg: Config, force: bool) -> int:
         print(f"{source['name']}: {source['state']} {source['records']} records - {source['detail']}")
     print(f"written {report['written']}, refused {report['refused']}, {report['seconds']} s")
     print(f"saved links: {saved}")
+    print(f"sounds: {sound_list}")
     print(build_digest(root, cfg, report["day"]))
     return 0 if all(s["state"] == "OK" for s in report["sources"]) else 2
 
@@ -165,6 +200,10 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--max-seconds", type=int, default=refs.DEFAULT_MAX_SECONDS)
     r.add_argument("--max-mb", type=int, default=refs.DEFAULT_MAX_MB)
     r.add_argument("--height", type=int, default=refs.DEFAULT_HEIGHT)
+    snd = sub.add_parser("sounds", help="print the ranked sound list with its measurements")
+    snd.add_argument("--top", type=int, default=SOUNDS_TOP)
+    snd.add_argument("--niche", default="", help="a niche named in config/sources.toml, for example gym")
+    snd.add_argument("--measure", type=int, default=0, help="also measure up to N listed sounds that have no numbers yet")
     personal.register(sub)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
@@ -191,6 +230,8 @@ def _dispatch(args: argparse.Namespace, cfg: Config) -> int:
         return 0
     if args.cmd == "refs":
         return cmd_refs(root, cfg, args)
+    if args.cmd == "sounds":
+        return cmd_sounds(root, cfg, args)
     if args.cmd == "unpark":
         Limiter(root / "state", cfg.rules).unpark(args.host)
         return 0

@@ -98,9 +98,20 @@ python3 -m trend_os --root DIR health     # probe every source
 python3 -m trend_os --root DIR selftest   # prove the health check can say red
 python3 -m trend_os --root DIR digest --day 2026-11-10
 python3 -m trend_os --root DIR resume     # clear the no-progress brake
+python3 -m trend_os --root DIR sounds --top 20 --niche gym   # the ranked sound list; --measure N measures up to N more previews
 python3 -m trend_os --root DIR unpark www.reddit.com   # clear a park or a backoff
 python3 -m unittest discover -s tests -t .
 ```
+
+## Sounds
+
+Every run writes `out/<day>/sounds.json`: a ranked list of songs, overall and for each niche in `config/sources.toml`.
+
+- **Where the list comes from.** `sounds_spotify` reads Spotify's US daily chart from kworb.net: streams a day and the 7-day change. `sounds_shazam` reads Shazam's public chart files: the US top 200 and the US discovery chart. The Apple chart and TikTok's discover list join in when they read. Songs on more charts rank higher; Shazam discovery and TikTok count 1.5 times.
+- **Direction.** Rising, steady or falling comes from Spotify's 7-day change (5 % or more), or from a move of 3 places since the chart's previous day. A chart with one day of history reads "unknown".
+- **Niche.** Instagram post embeds and TikTok posts name their sound. `--niche gym` counts, for the collected posts whose caption or creator has a niche word, how many use each sound, and lists those first. Original audio is never counted as a song.
+- **Measurements.** For up to 10 listed sounds a run, Apple's public search gives a 30-second preview. ffmpeg decodes it to a temporary file, the numbers are taken, and the file is deleted. Kept: level, range between the 10th and 90th percentile, spectral centroid, share under 150 Hz, onsets a second, tempo, and a step up of 6 dB or more with its time. The numbers describe the preview, not the whole song. A range under 6 dB is flagged, because the edit refuses it.
+- **Not covered.** TikTok's own trending-music pages give nothing without their signed API, so there is no TikTok-wide sound chart. Tokchart sells one ($14.99 a month for daily charts); it is not used.
 
 ## Scoring
 
