@@ -172,11 +172,13 @@ def _measure_text(numbers: dict[str, Any] | None) -> str:
 def _measured_track(numbers: dict[str, Any]) -> str:
     """Which Apple track the numbers describe, with a warning when only the title was matched."""
     name = numbers.get("preview_of")
-    if not name:
+    if not isinstance(name, str) or not name:
         return ""
+    name = " ".join("".join(ch if ch.isprintable() else " " for ch in name).split())  # the state file is read as data
     if numbers.get("matched_on") != "title":
         return f"measured: {name}; "
-    others = int(numbers.get("same_title") or 1) - 1
+    count = numbers.get("same_title")
+    others = count - 1 if isinstance(count, int) and not isinstance(count, bool) else 0
     doubt = f", {others} other song{'s' if others != 1 else ''} with this title in the search" if others > 0 else ""
     return f"measured: {name} (TITLE-ONLY MATCH, may be a different song{doubt}); "
 

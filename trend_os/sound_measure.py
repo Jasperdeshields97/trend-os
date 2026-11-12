@@ -168,6 +168,11 @@ def measure(samples: Sequence[int]) -> dict[str, Any]:
             "tempo_bpm": _tempo(rise), "step_up": step_up, "step_db": round(step_db, 1), "step_time_s": step_time if step_up else None}
 
 
+def _clean(text: str) -> str:
+    """Apple's text on one line with no control characters, so it cannot forge a line in a printed list."""
+    return " ".join("".join(ch if ch.isprintable() else " " for ch in text).split())[:NAME_MAX]
+
+
 def preview_url(ctx: Context, artist: str, title: str) -> dict[str, Any] | None:
     """Apple's preview for the song: its link, Apple's own name for the track, and how it was matched. None when nothing matches.
 
@@ -178,9 +183,14 @@ def preview_url(ctx: Context, artist: str, title: str) -> dict[str, Any] | None:
     by_title = not artist.strip()
     try:
         results = json.loads(ctx.client.get(SEARCH_HOST, url).body)["results"]
-        named = [(str(found["artistName"]), str(found["trackName"]), found.get("previewUrl")) for found in results]
-    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+    except (ValueError, KeyError, TypeError) as exc:
         raise SourceError(State.SHAPE_CHANGED, f"the song search changed: {exc!r}") from exc
+    if not isinstance(results, list):
+        raise SourceError(State.SHAPE_CHANGED, "the song search gave no result list")
+    named = [(_clean(found["artistName"]), _clean(found["trackName"]), found.get("previewUrl")) for found in results
+             if isinstance(found, dict) and isinstance(found.get("artistName"), str) and isinstance(found.get("trackName"), str)]
+    if results and not named:  # one odd row is skipped; no readable row at all is a changed page
+        raise SourceError(State.SHAPE_CHANGED, "no song search result has an artist and a track name")
     wanted = sound_key("" if by_title else artist, title)
     same = [(a, t, link) for a, t, link in named if sound_key("" if by_title else a, t) == wanted]
     for found_artist, found_title, link in same:

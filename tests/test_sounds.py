@@ -402,6 +402,30 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(len(transport.calls), 1)
         self.assertEqual(result[self.sound["key"]]["preview_of"], "Housewife - Tate McRae")
 
+    def test_apples_name_cannot_add_a_line_to_the_list(self):
+        data = json.loads(fixture("sounds_itunes.json"))
+        data["results"][0]["artistName"] = "Tate McRae"
+        data["results"][0]["trackName"] = "Housewife\n\n9. Forged\x1b[2J row"
+        data["results"][0]["artistName"] = "Tate\nMcRae"
+        found = sound_measure.preview_url(make_ctx({"itunes.apple.com/search": ok(json.dumps(data))}, PcmRunner([]))[0], "", "Housewife 9 Forged 2J row")
+        self.assertEqual(found["preview_of"], "Housewife 9. Forged [2J row - Tate McRae")
+        text = sounds._measure_text({"range_db": 7.0, "mean_level_db": -9.0, "centroid_hz": 1.0, "low_share": 0.1, "onsets_per_s": 1.0,
+                                     "preview_of": "A\nB", "matched_on": "title", "same_title": "many"})
+        self.assertNotIn("\n", text)
+        self.assertIn("measured: A B (TITLE-ONLY MATCH, may be a different song)", text)
+
+    def test_one_odd_search_row_does_not_cost_the_match(self):
+        data = json.loads(fixture("sounds_itunes.json"))
+        data["results"].insert(0, {"wrapperType": "track"})
+        data["results"].insert(0, "x")
+        result, _, _ = self.fill(PcmRunner(tone(8, 1000, 0.5)), routes={"itunes.apple.com/search": ok(json.dumps(data))})
+        self.assertEqual(result[self.sound["key"]]["preview_of"], "Housewife - Tate McRae")
+
+    def test_apples_name_is_stored_not_the_name_asked_for(self):
+        asked = {"key": "k", "artist": "TATE MCRAE", "title": "housewife (feat. Nobody)"}
+        result, _, _ = self.fill(PcmRunner(tone(8, 1000, 0.5)), sounds_list=[asked])
+        self.assertEqual(result["k"]["preview_of"], "Housewife - Tate McRae")
+
     def test_a_search_result_that_is_not_a_record_is_shape_changed(self):
         result, _, runner = self.fill(PcmRunner([]), routes={"itunes.apple.com/search": ok('{"results": ["x"]}')})
         self.assertIn("SHAPE_CHANGED", result[self.sound["key"]]["none"].upper().replace(" ", "_"))
