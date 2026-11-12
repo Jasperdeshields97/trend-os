@@ -14,7 +14,8 @@ NOW = "2026-11-10T12:00:00+00:00"
 FIXTURES = Path(__file__).parent / "fixtures"
 HOSTS = ("www.reddit.com", "www.instagram.com", "www.tiktok.com", "www.youtube.com", "syndication.twitter.com",
          "trends.google.com", "rss.marketingtools.apple.com", "h", "substack", "www.linkedin.com", "www.threads.com",
-         "raw.githubusercontent.com", "api.github.com", "api.fxtwitter.com", "browser:threads", "browser:instagram", "instagram:embed", "fxtwitter:timeline")
+         "raw.githubusercontent.com", "api.github.com", "api.fxtwitter.com", "browser:threads", "browser:instagram", "instagram:embed", "fxtwitter:timeline", "kworb.net", "www.shazam.com",
+         "itunes.apple.com", "itunes:preview")
 
 
 class FakeClock:

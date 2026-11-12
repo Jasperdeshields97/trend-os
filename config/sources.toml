@@ -63,7 +63,29 @@ daily_cap = 20
 gap_s = 60
 daily_cap = 20
 
+# Public charts for the sounds list. Three or four calls a run each.
+[hosts."kworb.net"]
+gap_s = 20
+daily_cap = 10
+[hosts."www.shazam.com"]
+gap_s = 20
+daily_cap = 12
+# Apple's public song search and its 30-second previews, used to measure a listed sound. Numbers are kept, audio is not.
+[hosts."itunes.apple.com"]
+gap_s = 4
+daily_cap = 60
+[hosts."itunes:preview"]
+gap_s = 3
+daily_cap = 40
+
+# Words that put a collected post in a niche for `sounds --niche NAME`: whole words in the caption, or a creator's handle. Any case.
+[niches]
+gym = ["gym", "workout", "lifting", "lift", "bodybuilding", "physique", "fitness", "training", "bulk", "shredded", "deadlift", "squat",
+  "bench", "legday", "hyrox", "motivation", "discipline", "gymtok", "sam_sulek", "gregdoucette"]
+
 [targets]
+sounds_spotify = ["us_daily"]
+sounds_shazam = ["top-200/united-states", "discovery/united-states"]
 google_trends = ["US"]
 apple_charts = ["us"]
 tiktok_discover_us = ["discover-list-us.json"]

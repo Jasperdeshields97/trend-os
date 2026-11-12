@@ -87,6 +87,8 @@ class YtDlpSource(Source):
         if isinstance(followers, int):
             metrics["followers"] = followers
         attrs = {"sound": entry["track"]} if isinstance(entry.get("track"), str) else {}
+        if attrs and isinstance(entry.get("artist"), str) and entry["artist"].strip():
+            attrs["sound_artist"] = entry["artist"].strip()[:200]
         creator = target if self.kind == "post" else str(entry.get("uploader_id") or entry.get("channel") or "")
         return self.record(ctx, url=entry["url"], creator=creator, item_id=str(entry["id"]), kind=self.kind,
                            text=str(entry.get("title") or ""), metrics=metrics, attrs=attrs)

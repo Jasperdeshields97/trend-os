@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import csv
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .limiter import HostRule
@@ -19,6 +19,7 @@ class Config:
     targets: dict[str, tuple[str, ...]]
     niche_terms: tuple[str, ...]
     wall_clock_s: int
+    niches: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 def load(config_dir: Path) -> Config:
@@ -28,9 +29,12 @@ def load(config_dir: Path) -> Config:
         targets = {name: tuple(values) for name, values in raw["targets"].items()}
         niche = tuple(raw["niche_terms"])
         wall = int(raw["brakes"]["wall_clock_s"])
-    except (OSError, tomllib.TOMLDecodeError, KeyError, TypeError, ValueError) as exc:
+        niches = {str(name): tuple(str(word) for word in words) for name, words in raw.get("niches", {}).items()}
+        if any(not words or not all(word.strip() for word in words) for words in niches.values()):
+            raise ValueError("a niche has no words or an empty word")
+    except (OSError, tomllib.TOMLDecodeError, KeyError, TypeError, ValueError, AttributeError) as exc:
         raise ConfigError(f"bad config in {config_dir}: {exc!r}") from exc
-    return Config(rules, {**targets, "instagram_audio": _sounds(config_dir / "sounds.tsv")}, niche, wall)
+    return Config(rules, {**targets, "instagram_audio": _sounds(config_dir / "sounds.tsv")}, niche, wall, niches)
 
 
 def _sounds(path: Path) -> tuple[str, ...]:

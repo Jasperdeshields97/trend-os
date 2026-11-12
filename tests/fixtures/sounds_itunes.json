@@ -1,0 +1,25 @@
+{
+ "resultCount": 2,
+ "results": [
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "trackId": 6822497774,
+   "artistName": "Tate McRae",
+   "trackName": "Housewife",
+   "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/05/27/d4/0527d4f3-f6af-1ef8-6a32-25477b7b00ba/mzaf_18270786579537755861.plus.aac.p.m4a",
+   "trackTimeMillis": 208810,
+   "trackViewUrl": "https://music.apple.com/us/album/housewife/6822497770?i=6822497774&uo=4"
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "trackId": 1606052735,
+   "artistName": "Tate McRae",
+   "trackName": "she's all i wanna be",
+   "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/4c/bb/35/4cbb35f6-38db-7548-4ab1-5fe4d3f12659/mzaf_11701790417244229973.plus.aac.p.m4a",
+   "trackTimeMillis": 206772,
+   "trackViewUrl": "https://music.apple.com/us/album/shes-all-i-wanna-be/1606052727?i=1606052735&uo=4"
+  }
+ ]
+}
