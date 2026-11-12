@@ -12,7 +12,8 @@ import re
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
-from . import sound_measure
+from . import sound_measure, watchlist
+from .baseline import score_posts
 from .records import Record, parse_time
 from .sources.base import Context
 from .sources.charts import ShazamCharts, SpotifyDaily, norm, sound_key
@@ -133,6 +134,7 @@ def build(records: Iterable[Record], *, niche: Sequence[str] | None) -> dict[str
     for key in sounds:
         by_title.setdefault(key.split("|")[0], []).append(key)
     posts = _niche_posts(records, niche)
+    ratios = {(s.platform, s.item_id): s for s in score_posts(records)}
     for post in posts:
         if _is_original(post):
             continue
@@ -140,9 +142,17 @@ def build(records: Iterable[Record], *, niche: Sequence[str] | None) -> dict[str
         entry = sounds.setdefault(key, {"key": key, "title": post.attrs["sound"], "artist": post.attrs.get("sound_artist", ""), "link": post.url,
                                         "positions": {}, "score": 0.0, "popularity": None, "popularity_unit": "", "directions": [], "niche_used": 0})
         entry["niche_used"] += 1
-    listed = [{**{k: v for k, v in s.items() if k != "directions"}, "score": round(s["score"], 3), "direction": _overall(s["directions"]),
+        scored = ratios.get((post.platform, post.item_id))
+        # A post counts once, or as many times as it beat its creator's usual number. An outlier's sound is the one to take.
+        entry["niche_heat"] = entry.get("niche_heat", 0.0) + max(1.0, scored.ratio if scored else 1.0)
+        if scored and scored.ratio > (entry.get("best_ratio") or 0.0):
+            entry.update(best_ratio=round(scored.ratio, 1), best_views=int(scored.value), best_metric=scored.metric, best_url=post.url)
+    listed = [{"niche_heat": 0.0, "best_ratio": None, "best_views": None, "best_metric": "", "best_url": "",
+               **{k: v for k, v in s.items() if k != "directions"}, "score": round(s["score"], 3), "direction": _overall(s["directions"]),
                "platforms": sorted(s["positions"])} for s in sounds.values()]
-    listed.sort(key=lambda s: ((-s["niche_used"] if niche is not None else 0), -s["score"], s["title"].lower()))
+    for sound in listed:
+        sound["niche_heat"] = round(sound["niche_heat"], 2)
+    listed.sort(key=lambda s: ((-s["niche_heat"] if niche is not None else 0), -s["score"], s["title"].lower()))
     days = [day for chart in charts.values() for day in chart] + [p.observed_at[:10] for p in posts]
     return {"day": max(days) if days else "", "niche": list(niche) if niche is not None else None, "niche_posts": len(posts), "sounds": listed}
 
@@ -168,8 +178,10 @@ def render(listing: dict[str, Any], measures: dict[str, dict[str, Any]], top: in
     for place, sound in enumerate(listing["sounds"][:top], start=1):
         where = ", ".join(f"{chart} {position}" for chart, position in sorted(sound["positions"].items())) or "on no chart, niche only"
         popularity = f"; {sound['popularity']:,} {sound['popularity_unit']}" if sound["popularity"] is not None else ""
+        best = (f"; best use {sound['best_ratio']}x its creator's usual, {sound['best_views']:,} {sound['best_metric']}"
+                if sound.get("best_ratio") else "")
         lines += [f"{place}. {sound['title']} - {sound['artist'] or 'unknown artist'}",
-                  f"   {where}{popularity}; {sound['direction']}; used by {sound['niche_used']} of {listing['niche_posts']}",
+                  f"   {where}{popularity}; {sound['direction']}; used by {sound['niche_used']} of {listing['niche_posts']}{best}",
                   f"   {_measure_text(measures.get(sound['key']))}", f"   {sound['link']}"]
     return "\n".join(lines)
 
@@ -178,14 +190,23 @@ def listing_for(root: Path, niches: dict[str, tuple[str, ...]], niche: str, now:
     """Build from stored records. An unknown niche name is an error, not an empty list."""
     if niche and niche not in niches:
         raise ValueError(f"no niche named {niche!r} in config/sources.toml; known: {', '.join(sorted(niches)) or 'none'}")
-    return build(Store(root).read(now, HISTORY_DAYS), niche=niches[niche] if niche else None)
+    return build(Store(root).read(now, HISTORY_DAYS), niche=niche_words(root, niches, niche) if niche else None)
+
+
+def niche_words(root: Path, niches: dict[str, tuple[str, ...]], niche: str) -> tuple[str, ...]:
+    """The niche's words from the config, plus every creator on a watch list with the niche's name."""
+    try:
+        watched = tuple(str(member.get("handle", "")) for member in watchlist.load(root).get(niche, []) if isinstance(member, dict))
+    except watchlist.WatchError:
+        watched = ()
+    return (*niches[niche], *(handle for handle in watched if handle.strip()))
 
 
 def write(root: Path, niches: dict[str, tuple[str, ...]], now_iso: str, ctx: Context | None = None, measure_limit: int = 0) -> Path:
     """Save today's lists to out/<day>/sounds.json. With a context, measure up to measure_limit sounds that have no numbers."""
     now = parse_time(now_iso)
     records = list(Store(root).read(now, HISTORY_DAYS))
-    lists = {"all": build(records, niche=None), "niches": {name: build(records, niche=words) for name, words in sorted(niches.items())}}
+    lists = {"all": build(records, niche=None), "niches": {name: build(records, niche=niche_words(root, niches, name)) for name in sorted(niches)}}
     if ctx is not None and measure_limit > 0:
         wanted = [s for listing in (*lists["niches"].values(), lists["all"]) for s in listing["sounds"][:measure_limit]]
         sound_measure.fill(root, ctx, wanted, measure_limit, now_iso[:10])

@@ -81,7 +81,9 @@ daily_cap = 40
 # Words that put a collected post in a niche for `sounds --niche NAME`: whole words in the caption, or a creator's handle. Any case.
 [niches]
 gym = ["gym", "workout", "lifting", "lift", "bodybuilding", "physique", "fitness", "training", "bulk", "shredded", "deadlift", "squat",
-  "bench", "legday", "hyrox", "motivation", "discipline", "gymtok", "sam_sulek", "gregdoucette"]
+  "bench", "legday", "hyrox", "motivation", "discipline", "gymtok", "sam_sulek", "gregdoucette", "kevtrainhard", "jerrytfitness_"]
+# The four creators Jasper named as "my page at its peak", from his four-corner study.
+models = ["kingbrxndo", "kevinhortn", "bitterbuilds", "easybran"]
 
 [targets]
 sounds_spotify = ["us_daily"]
@@ -99,6 +101,6 @@ instagram_embed = ["DboBZGQuVpg"]
 browser_instagram_profile = []
 reddit_rss = ["Fitness", "bodybuilding", "naturalbodybuilding", "Supplements", "NewTubers"]
 x_timeline = ["hubermanlab"]
-tiktok_creators = ["tiktok", "sam_sulek", "gregdoucette", "bitterbuilds", "kevinhortn"]
+tiktok_creators = ["tiktok", "sam_sulek", "gregdoucette", "bitterbuilds", "kevinhortn", "kingbrxndo", "easybran", "kevtrainhard", "jerrytfitness_"]
 youtube_shorts = ["NickBareFitness", "mattdavella", "aliabdaal", "AdamaLorna", "GregDoucette"]
 youtube_search = ["gym vlog", "best creatine", "how to build muscle", "is hyrox worth it"]

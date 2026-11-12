@@ -203,6 +203,31 @@ class RankingTests(unittest.TestCase):
         self.assertEqual(everything["niche_posts"], 6)
         self.assertEqual(everything["sounds"][0]["title"], "Gangster Bxtch")
 
+    def test_niche_ranks_by_how_far_the_posts_using_a_sound_beat_their_creator(self):
+        """One outlier using a sound outranks two ordinary posts using another. That is the sound to take."""
+        def tt(item: str, views: int, sound: str) -> Record:
+            return Record(observed_at="2026-11-12T04:10:00+00:00", source="tiktok_creators", adapter_version="1", url=f"https://example.test/{item}",
+                          platform="tiktok", creator="lifter", item_id=item, kind="post", text="gym day", metrics={"views": views, "posted_ts": 1_790_000_000},
+                          attrs={"sound": sound}, first_seen="2026-11-01T00:00:00+00:00")
+        posts = [tt(f"plain{i}", 1000, "original sound - lifter") for i in range(14)]
+        posts += [tt("hit", 20_000, "Big Song"), tt("ok1", 1000, "Common Song"), tt("ok2", 1100, "Common Song")]
+        listing = sounds.build(posts, niche=GYM)
+        first, second = listing["sounds"][0], listing["sounds"][1]
+        self.assertEqual((first["title"], first["niche_used"]), ("Big Song", 1))
+        self.assertEqual((second["title"], second["niche_used"]), ("Common Song", 2))
+        self.assertAlmostEqual(first["best_ratio"], 20.0, delta=0.5)
+        self.assertEqual((first["best_views"], first["best_url"]), (20_000, "https://example.test/hit"))
+        self.assertGreater(first["niche_heat"], second["niche_heat"])
+        text = sounds.render(listing, {}, 5)
+        self.assertIn("best use 20.0x its creator's usual, 20,000 views", text)
+
+    def test_a_post_with_no_baseline_still_counts_once(self):
+        listing = sounds.build([reel("a", "gym", "Bliss")], niche=GYM)
+        only = listing["sounds"][0]
+        self.assertEqual((only["niche_used"], only["niche_heat"], only["best_ratio"]), (1, 1.0, None))
+        self.assertIn("used by 1 of 1", sounds.render(listing, {}, 5))
+        self.assertNotIn("best use", sounds.render(listing, {}, 5))
+
     def test_a_reel_counts_once_however_often_it_was_read(self):
         records = [reel("a", "gym", "Bliss", day="2026-11-11"), reel("a", "gym", "Bliss", day="2026-11-12")]
         listing = sounds.build(records, niche=GYM)
@@ -412,6 +437,16 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("1. Housewife - Tate McRae", text)
         self.assertIn("used by 1 of 1", text)
+
+    def test_creators_on_a_watch_list_named_like_the_niche_are_in_the_niche(self):
+        from trend_os.store import Store
+        today = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%d")
+        Store(self.root).append([reel("w", "no niche word here", "Bliss", creator="quiet_creator", platform="tiktok", day=today)])
+        self.assertIn("used by 1 of 1", self.run_cli("sounds", "--niche", "gym")[1])
+        self.assertEqual(self.run_cli("watch", "add", "gym", "tiktok", "quiet_creator")[0], 0)
+        text = self.run_cli("sounds", "--niche", "gym")[1]
+        self.assertIn("Bliss", text)
+        self.assertIn("of 2", text)
 
     def test_unknown_niche_and_bad_numbers_are_errors(self):
         for args in (("sounds", "--niche", "nope"), ("sounds", "--top", "0"), ("sounds", "--measure", "999")):
