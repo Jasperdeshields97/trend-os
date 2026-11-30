@@ -50,7 +50,7 @@ Every answer has a `status`. `no_match` means every relevant source and creator 
 
 **Boards.** `board create swipe`, then `board save swipe URL --section Hooks`. A post the engine has scored keeps its creator, numbers and ratio. `board hooks swipe` lists opening lines, strongest first.
 
-**Save door.** `door serve` runs a small token-protected endpoint, bound only to loopback or the tailnet, that adds any link to a board. It stores links and never fetches what it is given. `door bookmarklet --host 100.94.214.125` prints a browser bookmarklet. On an iPhone, make a Shortcut that accepts shared URLs and POSTs `{"token": "...", "url": "..."}` as JSON to `http://100.94.214.125:8787/save`. The daily run then fills saved X, Threads and LinkedIn links from their public pages. Saved Instagram links are read from their embed page, and join the daily re-read.
+**Save door.** `door serve` runs a small token-protected endpoint, bound only to loopback or the tailnet, that adds any link to a board. It stores links and never fetches what it is given. `door bookmarklet --host <box-tailnet-ip>` prints a browser bookmarklet. On an iPhone, make a Shortcut that accepts shared URLs and POSTs `{"token": "...", "url": "..."}` as JSON to `http://<box-tailnet-ip>:8787/save`. The daily run then fills saved X, Threads and LinkedIn links from their public pages. Saved Instagram links are read from their embed page, and join the daily re-read.
 
 **Your own exports.** `import path/to/like.js` or `import saved_posts.json` adds links from an X archive or an Instagram data download. The importer was written from the documented file shapes, and has not yet seen a real export. If it finds no links it says so.
 
@@ -139,3 +139,4 @@ tar --exclude=__pycache__ -czf - trend_os config deploy | ssh jarvis-box 'rm -rf
 `deploy/install.sh` copies the code and enables the daily timer. It refuses if `/mnt/data` is not mounted, or if `/` or `/mnt/data` has under 1 GB free. It needs no keys. Loop details are in `docs/LOOP.md`.
 
 The first live run from the box is in `docs/first-run-2026-11-11/`.
+
